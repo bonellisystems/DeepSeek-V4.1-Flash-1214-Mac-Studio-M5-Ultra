@@ -36,6 +36,7 @@ import time
 from pathlib import Path
 
 SIDE = "model-mxfp8-scales.safetensors"
+ENGRAM_PROJ_SIDE = "model-engram-proj.safetensors"
 DRAFT_VOCAB = "draft-vocab.txt"
 DEFAULT_DRAFT_VOCAB_SRC = (
     Path.home()
@@ -94,16 +95,15 @@ def expand_block_scales(grid: bytes, out: int, inn: int) -> bytes:
     return b"".join(grid[(r // BLOCK) * gc : (r // BLOCK + 1) * gc] for r in range(out))
 
 
-def is_engram_embed_shard(h: dict) -> bool:
-    keys = [k for k in h if k != "__metadata__"]
-    return bool(keys) and all(".engram.embed." in k for k in keys)
+def has_engram_embed(h: dict) -> bool:
+    return any(".engram.embed." in k for k in h if k != "__metadata__")
 
 
 def plan_shard(h: dict) -> tuple[dict, list[tuple[str, int, int, str]], bool]:
     meta = h.get("__metadata__")
     t = {k: v for k, v in h.items() if k != "__metadata__"}
-    if is_engram_embed_shard(h):
-        # Keep raw official FP8 Engram shards completely untouched for openRawTable()
+    if has_engram_embed(h):
+        # Handled separately: symlink raw shard untouched + extract tiny non-embed GPU tensors into ENGRAM_PROJ_SIDE
         return h, [], False
     new: dict = {}
     side: list[tuple[str, int, int, str]] = []
@@ -150,11 +150,12 @@ def plan_shard(h: dict) -> tuple[dict, list[tuple[str, int, int, str]], bool]:
     return new, side, changed
 
 
-def write_side(path: str, tensors: list[tuple[str, bytes, list[int]]]) -> int:
+def write_safetensors_side(path: str, tensors: list[tuple[str, str, list[int], bytes]]) -> int:
+    """Write a side safetensors file from [(name, dtype, shape, raw_bytes), ...]."""
     hdr: dict = {}
     off = 0
-    for k, data, shape in tensors:
-        hdr[k] = {"dtype": "U8", "shape": shape, "data_offsets": [off, off + len(data)]}
+    for k, dt, shape, data in tensors:
+        hdr[k] = {"dtype": dt, "shape": shape, "data_offsets": [off, off + len(data)]}
         off += len(data)
     hdr["__metadata__"] = {"format": "pt"}
     raw = json.dumps(hdr, separators=(",", ":")).encode()
@@ -162,25 +163,66 @@ def write_side(path: str, tensors: list[tuple[str, bytes, list[int]]]) -> int:
     with open(path, "wb") as f:
         f.write(struct.pack("<Q", len(raw)))
         f.write(raw)
-        for _, data, _ in tensors:
+        for _, _, _, data in tensors:
             f.write(data)
     return off
 
 
-def process_shard(job: tuple[str, str, str]) -> tuple[str, dict[str, str], list[tuple[str, bytes, list[int]]], int, str]:
+def process_shard(
+    job: tuple[str, str, str],
+) -> tuple[
+    str,
+    dict[str, str],
+    list[tuple[str, str, list[int], bytes]],
+    list[tuple[str, str, list[int], bytes]],
+    int,
+    str,
+]:
     name, sp, dp = job
     n, h = read_header(sp)
-    if is_engram_embed_shard(h):
+    if has_engram_embed(h):
+        # Symlink the 94.56 GiB raw FP8 Engram shard 100% untouched for engram.zig:openRawTable().
+        # Extract ONLY the tiny non-embed GPU tensors (engram.q_weight, k_weight, wkv) into ENGRAM_PROJ_SIDE.
         if os.path.lexists(dp):
             os.remove(dp)
         os.symlink(sp, dp)
-        return name, {}, [], 0, "engram-symlink (untouched FP8)"
+        t = {k: v for k, v in h.items() if k != "__metadata__" and ".engram.embed." not in k}
+        engram_proj: list[tuple[str, str, list[int], bytes]] = []
+        side_tensors: list[tuple[str, str, list[int], bytes]] = []
+        for k, v in sorted(t.items()):
+            data = read_tensor(sp, n, v)
+            if k.endswith(".scale") and k[:-6] + ".weight" in t:
+                base = k[:-6]
+                w = t[base + ".weight"]
+                if w["dtype"] != "F8_E4M3":
+                    raise RuntimeError(f"{k}: unexpected engram proj scale beside {w['dtype']}")
+                out, inn = w["shape"]
+                if v["dtype"] != "F8_E8M0" or v["shape"] != [-(-out // BLOCK), -(-inn // BLOCK)] or inn % BLOCK:
+                    raise RuntimeError(f"{k}: unexpected FP8 scale grid {v} for {w}")
+                engram_proj.append((base + ".block_scale", "U8", list(v["shape"]), data))
+                side_tensors.append((base + ".scales", "U8", [out, inn // BLOCK], expand_block_scales(data, out, inn)))
+            elif k.endswith(".weight") and k[:-7] + ".scale" in t:
+                out, cols = v["shape"]
+                if v["dtype"] != "F8_E4M3" or cols % 4:
+                    raise RuntimeError(f"{k}: unexpected engram proj weight {v}")
+                engram_proj.append((k, "U32", [out, cols // 4], data))
+            else:
+                dt = "U8" if v["dtype"] in ("F8_E4M3", "F8_E8M0") else v["dtype"]
+                engram_proj.append((k, dt, list(v["shape"]), data))
+        return (
+            name,
+            {},
+            side_tensors,
+            engram_proj,
+            0,
+            f"engram-symlink (raw FP8 untouched) + extracted {len(engram_proj)} GPU proj tensors",
+        )
 
     new, side, changed = plan_shard(h)
-    side_tensors: list[tuple[str, bytes, list[int]]] = []
+    side_tensors = []
     for base, out, inn, _ in side:
         grid = read_tensor(sp, n, h[base + ".scale"])
-        side_tensors.append((base + ".scales", expand_block_scales(grid, out, inn), [out, inn // BLOCK]))
+        side_tensors.append((base + ".scales", "U8", [out, inn // BLOCK], expand_block_scales(grid, out, inn)))
 
     if os.path.lexists(dp):
         os.remove(dp)
@@ -232,7 +274,7 @@ def process_shard(job: tuple[str, str, str]) -> tuple[str, dict[str, str], list[
             continue
         wmap[k] = name
         tot += nbytes(v)
-    return name, wmap, side_tensors, tot, f"{mode} ({len(side)} fp8 grids)"
+    return name, wmap, side_tensors, [], tot, f"{mode} ({len(side)} fp8 grids)"
 
 
 def convert(src: str, dst: str, draft_vocab_src: Path, workers: int) -> None:
@@ -263,22 +305,32 @@ def convert(src: str, dst: str, draft_vocab_src: Path, workers: int) -> None:
 
     jobs = [(name, os.path.join(src, name), os.path.join(dst, name)) for name in shards]
     weight_map: dict[str, str] = {}
-    all_side: list[tuple[str, bytes, list[int]]] = []
+    all_side: list[tuple[str, str, list[int], bytes]] = []
+    all_engram_proj: list[tuple[str, str, list[int], bytes]] = []
     total_bytes = 0
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
-        for name, wmap, sides, tot, note in ex.map(process_shard, jobs):
+        for name, wmap, sides, eprojs, tot, note in ex.map(process_shard, jobs):
             weight_map.update(wmap)
             all_side.extend(sides)
+            all_engram_proj.extend(eprojs)
             total_bytes += tot
             print(f"  {name}: {note}", flush=True)
 
     all_side.sort(key=lambda x: x[0])
-    side_bytes = write_side(os.path.join(dst, SIDE), all_side)
-    for k, _, _ in all_side:
+    side_bytes = write_safetensors_side(os.path.join(dst, SIDE), all_side)
+    for k, _, _, _ in all_side:
         weight_map[k] = SIDE
     total_bytes += side_bytes
     print(f"  {SIDE}: {len(all_side)} row-scale tensors ({side_bytes / (1024**2):.2f} MiB)", flush=True)
+
+    if all_engram_proj:
+        all_engram_proj.sort(key=lambda x: x[0])
+        ep_bytes = write_safetensors_side(os.path.join(dst, ENGRAM_PROJ_SIDE), all_engram_proj)
+        for k, _, _, _ in all_engram_proj:
+            weight_map[k] = ENGRAM_PROJ_SIDE
+        total_bytes += ep_bytes
+        print(f"  {ENGRAM_PROJ_SIDE}: {len(all_engram_proj)} GPU engram proj tensors ({ep_bytes / (1024**2):.2f} MiB)", flush=True)
 
     meta = dict(idx.get("metadata", {}))
     meta["total_size"] = total_bytes
@@ -309,7 +361,7 @@ def convert(src: str, dst: str, draft_vocab_src: Path, workers: int) -> None:
         print(f"  WARNING: draft vocab source not found at {draft_vocab_src}", file=sys.stderr)
 
     # Symlink remaining assets (tokenizer, chat_template.jinja, encoding/, LICENSE, etc.)
-    skip = set(shards) | {"model.safetensors.index.json", "config.json", SIDE, DRAFT_VOCAB}
+    skip = set(shards) | {"model.safetensors.index.json", "config.json", SIDE, ENGRAM_PROJ_SIDE, DRAFT_VOCAB}
     for entry in os.listdir(src):
         if entry in skip or entry.startswith("."):
             continue
@@ -326,6 +378,8 @@ def check(src: str, dst: str) -> None:
     sidx = json.load(open(os.path.join(src, "model.safetensors.index.json")))
     cfg = json.load(open(os.path.join(dst, "config.json")))
     sn, sh = read_header(os.path.join(dst, SIDE))
+    ep_path = os.path.join(dst, ENGRAM_PROJ_SIDE)
+    en, eh = read_header(ep_path) if os.path.exists(ep_path) else (0, {})
     rng = random.Random(1234)
     n_fp8 = n_fp4 = n_engram = n_checked_bytes = 0
 
@@ -334,11 +388,33 @@ def check(src: str, dst: str) -> None:
         dp = os.path.join(dst, name)
         on, oh = read_header(sp)
         nn, nh = read_header(dp)
-        if is_engram_embed_shard(oh):
+        if has_engram_embed(oh):
             assert os.path.realpath(dp) == os.path.realpath(sp), f"{name}: Engram shard must symlink raw official FP8"
-            for k in oh:
-                if k != "__metadata__":
-                    assert k not in idx["weight_map"], f"{k}: Engram key should stay off GPU resident index"
+            for k, v in oh.items():
+                if k == "__metadata__":
+                    continue
+                if ".engram.embed." in k:
+                    assert k not in idx["weight_map"], f"{k}: Engram embed key should stay off GPU resident index"
+                    continue
+                if k.endswith(".scale") and k[:-6] + ".weight" in oh:
+                    base = k[:-6]
+                    assert idx["weight_map"].get(base + ".block_scale") == ENGRAM_PROJ_SIDE
+                    assert idx["weight_map"].get(base + ".scales") == SIDE
+                    out, inn = oh[base + ".weight"]["shape"]
+                    grid = read_tensor(sp, on, v)
+                    assert read_tensor(ep_path, en, eh[base + ".block_scale"]) == grid
+                    rows = read_tensor(os.path.join(dst, SIDE), sn, sh[base + ".scales"])
+                    gc = -(-inn // BLOCK)
+                    assert sh[base + ".scales"]["shape"] == [out, gc]
+                    for r in range(out):
+                        if rows[r * gc : (r + 1) * gc] != grid[(r // BLOCK) * gc : (r // BLOCK + 1) * gc]:
+                            raise SystemExit(f"{base}.scales row {r} mismatch!")
+                    n_fp8 += 1
+                    n_checked_bytes += 1
+                else:
+                    assert idx["weight_map"].get(k) == ENGRAM_PROJ_SIDE, f"{k} missing from {ENGRAM_PROJ_SIDE}"
+                    assert read_tensor(ep_path, en, eh[k]) == read_tensor(sp, on, v), f"BYTE MISMATCH in {k}!"
+                    n_checked_bytes += 1
             n_engram += 1
             continue
 
