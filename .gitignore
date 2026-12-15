@@ -3,7 +3,10 @@ __pycache__/
 .venv/
 logs/
 *.jsonl
+*.eval
 *.mp4
+results/server_*.log
+results/**/iq_*_logs/
 third_party/
 .env
 .DS_Store
