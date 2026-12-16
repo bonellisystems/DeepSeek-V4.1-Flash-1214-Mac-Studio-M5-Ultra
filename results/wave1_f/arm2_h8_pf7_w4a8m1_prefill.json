@@ -1,0 +1,162 @@
+{
+  "arm": "wave1f_arm2_h8_pf7_w4a8m1",
+  "model_id": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "models_meta": {
+    "object": "list",
+    "data": [
+      {
+        "id": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+        "object": "model",
+        "created": 1797402462,
+        "owned_by": "mlx-serve",
+        "loaded": true,
+        "state": "ready",
+        "bytes_resident": 434227363904,
+        "bytes_on_disk": null,
+        "context_length": 1048576,
+        "max_model_len": 1048576,
+        "batched_decode": true,
+        "capabilities": [
+          "chat",
+          "tool_use",
+          "streaming",
+          "reasoning",
+          "json_schema"
+        ],
+        "input_modalities": [
+          "text"
+        ],
+        "agent_budget": {
+          "context": 1048576,
+          "output": 65536,
+          "compaction_reserve": 20000,
+          "too_small_for": {}
+        },
+        "engines": [
+          "mlx"
+        ],
+        "plugin": "nvfp4_ds41",
+        "meta": {
+          "architecture": "deepseek_v41",
+          "engine": "mlx",
+          "vocab_size": 129280,
+          "hidden_size": 5120,
+          "num_layers": 40,
+          "quantization": null,
+          "context_length": 1048576,
+          "context_state": "decided",
+          "context_source": "model_max",
+          "context_epoch": 0,
+          "model_max_tokens": 1048576,
+          "embedding_max_length": null,
+          "is_moe": true,
+          "drafter_loaded": false,
+          "drafter_path": null,
+          "mtp_loaded": false,
+          "mtp_available": false,
+          "spec_exact": false,
+          "kv_quant": "off",
+          "gen_temperature": null,
+          "gen_top_p": null,
+          "gen_top_k": null
+        }
+      }
+    ],
+    "machine": {
+      "os": "macos",
+      "model": "Mac17,15",
+      "free_mib": 101712,
+      "total_mib": 524288
+    }
+  },
+  "mem_before": {
+    "swapusage": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+    "Pages free": "2204567.",
+    "Pages active": "671374.",
+    "Pages wired down": "26573612.",
+    "Pages occupied by compressor": "2297."
+  },
+  "mem_after": {
+    "swapusage": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+    "Pages free": "2190355.",
+    "Pages active": "689161.",
+    "Pages wired down": "26707293.",
+    "Pages occupied by compressor": "2292."
+  },
+  "parallel_tools": null,
+  "cold_prefill": [
+    {
+      "target_tokens": 4096,
+      "prompt_tokens": 4096,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 739.33,
+      "cold_prefill_tps": 5540.2,
+      "warm_cached_tokens": 4095,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.901,
+      "decode_e2e_tps": 142.09,
+      "server_timings": {}
+    },
+    {
+      "target_tokens": 8192,
+      "prompt_tokens": 8192,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 1250.6,
+      "cold_prefill_tps": 6550.5,
+      "warm_cached_tokens": 8191,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.888,
+      "decode_e2e_tps": 144.17,
+      "server_timings": {}
+    },
+    {
+      "target_tokens": 16384,
+      "prompt_tokens": 16384,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 2370.07,
+      "cold_prefill_tps": 6912.9,
+      "warm_cached_tokens": 16383,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.943,
+      "decode_e2e_tps": 135.75,
+      "server_timings": {}
+    },
+    {
+      "target_tokens": 32768,
+      "prompt_tokens": 32768,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 4576.33,
+      "cold_prefill_tps": 7160.3,
+      "warm_cached_tokens": 32767,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.885,
+      "decode_e2e_tps": 144.66,
+      "server_timings": {}
+    },
+    {
+      "target_tokens": 65536,
+      "prompt_tokens": 65536,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 9225.12,
+      "cold_prefill_tps": 7104.1,
+      "warm_cached_tokens": 65535,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.922,
+      "decode_e2e_tps": 138.85,
+      "server_timings": {}
+    },
+    {
+      "target_tokens": 131072,
+      "prompt_tokens": 131072,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 19731.18,
+      "cold_prefill_tps": 6642.9,
+      "warm_cached_tokens": 131071,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.983,
+      "decode_e2e_tps": 130.25,
+      "server_timings": {}
+    }
+  ],
+  "kld_probes": []
+}

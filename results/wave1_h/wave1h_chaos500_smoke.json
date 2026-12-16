@@ -1,0 +1,191 @@
+{
+  "suite_version": "hyperion-chaos-10k-wave1h",
+  "verdict": "PASS",
+  "passed": true,
+  "url": "http://127.0.0.1:8080",
+  "model_id": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "server_pid": 69236,
+  "clients": 500,
+  "concurrency": 64,
+  "seed": 20261216,
+  "wall_s": 644.339,
+  "aggregate_gen_tps": 29.35,
+  "aggregate_prompt_tps": 2464.09,
+  "counters": {
+    "completed": 500,
+    "ok": 500,
+    "failed": 0,
+    "server_5xx_or_crash": 0,
+    "cross_ticket_bleeds": 0,
+    "schema_violations": 0,
+    "dsml_leaks": 0,
+    "repetition_fails": 0,
+    "somaxconn_fails": 0,
+    "intentional_drops": 42,
+    "replays_saved": 0,
+    "total_completion_tokens": 18914,
+    "total_prompt_tokens": 1587707
+  },
+  "class_stats": {
+    "jagged_burst": {
+      "total": 128,
+      "ok": 128,
+      "fail": 0,
+      "tokens": 4377
+    },
+    "kv_isolation_ticket": {
+      "total": 98,
+      "ok": 98,
+      "fail": 0,
+      "tokens": 2534
+    },
+    "midstream_disconnect": {
+      "total": 42,
+      "ok": 42,
+      "fail": 0,
+      "tokens": 217
+    },
+    "adversarial_utf8_tok": {
+      "total": 50,
+      "ok": 50,
+      "fail": 0,
+      "tokens": 34
+    },
+    "strict_json_and_tools": {
+      "total": 69,
+      "ok": 69,
+      "fail": 0,
+      "tokens": 5638
+    },
+    "pathological_repeat": {
+      "total": 49,
+      "ok": 49,
+      "fail": 0,
+      "tokens": 6092
+    },
+    "somaxconn_burst": {
+      "total": 64,
+      "ok": 64,
+      "fail": 0,
+      "tokens": 22
+    }
+  },
+  "latency": {
+    "ttft_ms": {
+      "count": 432,
+      "p50": 34.98,
+      "p95": 206560.56,
+      "p99": 272064.87,
+      "max": 350924.58
+    },
+    "itl_ms": {
+      "count": 10467,
+      "p50": 0.01,
+      "p95": 923.82,
+      "p99": 48614.31,
+      "max": 342429.74
+    },
+    "by_class_ttft_ms": {
+      "jagged_burst": {
+        "p50": 21.84,
+        "p95": 34.58,
+        "p99": 35.02
+      },
+      "kv_isolation_ticket": {
+        "p50": 63133.86,
+        "p95": 270667.19,
+        "p99": 318069.61
+      },
+      "midstream_disconnect": {
+        "p50": 1.89,
+        "p95": 2.79,
+        "p99": 3.12
+      },
+      "adversarial_utf8_tok": {
+        "p50": 12331.47,
+        "p95": 64395.77,
+        "p99": 125539.12
+      },
+      "strict_json_and_tools": {
+        "p50": 21918.81,
+        "p95": 74978.47,
+        "p99": 138629.84
+      },
+      "pathological_repeat": {
+        "p50": 1.42,
+        "p95": 2.73,
+        "p99": 3.56
+      },
+      "somaxconn_burst": {
+        "p50": 9498.02,
+        "p95": 13213.41,
+        "p99": 13708.35
+      }
+    }
+  },
+  "repetition_mean_rep16": 0.7433,
+  "xnu_memory": {
+    "vm_before": {
+      "wired_gib": 309.93,
+      "active_gib": 17.74,
+      "compressor_gib": 0.04,
+      "free_gib": 42.37
+    },
+    "vm_after": {
+      "wired_gib": 312.04,
+      "active_gib": 18.41,
+      "compressor_gib": 0.04,
+      "free_gib": 35.0
+    },
+    "peak_wired_gib": 324.29,
+    "max_wired_gib_limit": 380.0,
+    "rss_before_gib": 30.75,
+    "peak_rss_gib": 31.57,
+    "rss_after_gib": 31.42,
+    "props_before": {
+      "active_bytes": 325007565220,
+      "peak_bytes": 352544368966,
+      "available_bytes": 201059418112,
+      "max_safe_context": 1048576,
+      "cache_bytes": 0,
+      "weights_bytes": 359964766080,
+      "kv_cache_bytes": 665029376
+    },
+    "props_after": {
+      "active_bytes": 326740828628,
+      "peak_bytes": 352544368966,
+      "available_bytes": 198575800320,
+      "max_safe_context": 1048576,
+      "cache_bytes": 0,
+      "weights_bytes": 359964766080,
+      "kv_cache_bytes": 2322700800
+    },
+    "peak_active_bytes": 331847836462,
+    "peak_kv_bytes": 2544282368,
+    "non_kv_active_delta_mb": 72.09,
+    "kv_delta_mb": 1580.88
+  },
+  "swap": {
+    "before_raw": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+    "after_raw": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+    "before_mb": 0.0,
+    "peak_mb": 0.0,
+    "after_mb": 0.0,
+    "delta_mb": 0.0
+  },
+  "invariants": {
+    "zero_5xx_or_crash": true,
+    "zero_cross_request_ticket_bleed": true,
+    "zero_schema_or_tool_violations": true,
+    "zero_dsml_leaks": true,
+    "zero_repetition_or_nan_failures": true,
+    "zero_somaxconn_burst_failures": true,
+    "zero_unexpected_request_failures": true,
+    "zero_swap_usage": true,
+    "xnu_wired_under_limit": true,
+    "zero_active_memory_leak": true,
+    "post_chaos_liveness_pass": true
+  },
+  "post_liveness_err": null,
+  "saved_replays": []
+}

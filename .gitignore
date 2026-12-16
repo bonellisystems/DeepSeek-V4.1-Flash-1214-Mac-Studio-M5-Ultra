@@ -2,11 +2,17 @@ __pycache__/
 *.pyc
 .venv/
 logs/
+*.log
+*.air
+*.metallib
 *.jsonl
 *.eval
 *.mp4
 results/server_*.log
+results/wave1_h/bisect/
 results/**/iq_*_logs/
+results/**/iq_*_logs*/
+assets/voxel-race/*-contact-sheet-5k.png
 third_party/
 .env
 .DS_Store

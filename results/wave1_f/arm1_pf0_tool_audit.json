@@ -1,0 +1,111 @@
+{
+  "label": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "url": "http://127.0.0.1:8080",
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "tests": {
+    "A_multiturn_nothink": {
+      "pass": true,
+      "turns": 4,
+      "calls": [
+        "lookup_user",
+        "get_order",
+        "issue_refund"
+      ],
+      "has_confirmation": true,
+      "bad_finish_reason": false,
+      "leaks": [],
+      "final_snippet": "Done! Here's the summary:\n\n- **Customer:** alice (USR-42)\n- **Order:** ORD-9042 \u2014 Mechanical Keyboard\n- **Status:** damaged\n- **Refund amount:** $149.50 (full refund)\n- **Refund status:** approved\n- **Confirmation code:*"
+    },
+    "B_parallel_nothink": {
+      "pass": true,
+      "count": 2,
+      "calls": [
+        [
+          "get_weather",
+          {
+            "city": "Tokyo"
+          }
+        ],
+        [
+          "get_weather",
+          {
+            "city": "Paris"
+          }
+        ]
+      ],
+      "finish_reason": "tool_calls",
+      "leaks": []
+    },
+    "C_forced_schema": {
+      "required": {
+        "pass": true,
+        "http": 200,
+        "n_calls": 2,
+        "finish_reason": "tool_calls"
+      },
+      "named": {
+        "pass": true,
+        "http": 200,
+        "name": "get_time"
+      },
+      "json_schema": {
+        "pass": true,
+        "http": 200,
+        "content": "{\"city\":\"Tokyo\",\"population_millions\":14,\"is_capital\":true}"
+      },
+      "pass": true
+    },
+    "D_streaming_nothink": {
+      "pass": true,
+      "n_chunks": 3,
+      "assembled": {
+        "0": {
+          "id": "call_1S15Rk18FvifsLV7u0M7cQBQ",
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Tokyo\",\"unit\":\"celsius\"}"
+        }
+      },
+      "finish_reason": "tool_calls",
+      "leaks": []
+    },
+    "E_anthropic": {
+      "pass": true,
+      "tool_name": "get_weather",
+      "tool_input": {
+        "city": "Tokyo"
+      },
+      "turn2_snippet": "It's currently **18\u00b0C and clear** in Tokyo.",
+      "leaks": []
+    },
+    "F1_multiturn_think": {
+      "pass": true,
+      "turns": 4,
+      "calls": [
+        "lookup_user",
+        "get_order",
+        "issue_refund"
+      ],
+      "has_confirmation": true,
+      "bad_finish_reason": false,
+      "leaks": [],
+      "final_snippet": "Done! Here's the summary:\n\n- **Customer:** alice (USR-42)\n- **Order:** ORD-9042 \u2014 Mechanical Keyboard\n- **Status:** damaged\n- **Refund amount:** $149.50 (full refund, exact order price)\n- **Refund status:** approved\n- **"
+    },
+    "F2_streaming_think": {
+      "pass": true,
+      "n_chunks": 10,
+      "assembled": {
+        "0": {
+          "id": "call_pGO8bVuK2NvDRXQQYDfYFaeT",
+          "name": "get_weather",
+          "arguments": "{\"city\":\"Tokyo\"}"
+        }
+      },
+      "finish_reason": "tool_calls",
+      "leaks": []
+    }
+  },
+  "summary": {
+    "passed": 7,
+    "total": 7
+  }
+}

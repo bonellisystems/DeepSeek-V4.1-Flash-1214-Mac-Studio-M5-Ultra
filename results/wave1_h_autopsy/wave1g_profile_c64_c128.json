@@ -1,0 +1,53 @@
+{
+  "schema": "openllms-concurrency-slo/2.0",
+  "backends": [
+    "http://127.0.0.1:8080"
+  ],
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "max_tokens": 256,
+  "thinking": "off",
+  "temperature": 0.0,
+  "slo_gate": {
+    "p95_ttft_s_lt": 2.0,
+    "per_stream_wall_ge": 15.0
+  },
+  "summary": {
+    "max_slo_concurrency": 0,
+    "max_slo_agg_tok_s": 0.0,
+    "max_slo_per_stream_tok_s": 0.0,
+    "max_slo_p95_ttft_s": null,
+    "peak_agg_concurrency": 128,
+    "peak_agg_tok_s": 1247.6,
+    "cliff_concurrency": null
+  },
+  "rows": [
+    {
+      "concurrency": 64,
+      "ok": 64,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 16384,
+      "wall_s": 20.04,
+      "agg_tok_s": 817.4,
+      "per_stream_wall_tok_s": 12.77,
+      "per_stream_dec_tok_s": 13.88,
+      "p50_ttft_s": 1.046,
+      "p95_ttft_s": 1.053,
+      "slo_pass": false
+    },
+    {
+      "concurrency": 128,
+      "ok": 128,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 32768,
+      "wall_s": 26.26,
+      "agg_tok_s": 1247.6,
+      "per_stream_wall_tok_s": 9.75,
+      "per_stream_dec_tok_s": 10.85,
+      "p50_ttft_s": 1.787,
+      "p95_ttft_s": 1.815,
+      "slo_pass": false
+    }
+  ]
+}

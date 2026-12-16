@@ -1,0 +1,135 @@
+{
+  "schema": "openllms-card/v3",
+  "header": {
+    "model": "DEEPSEEK-V4.1-1214",
+    "rig": "MAC STUDIO M5 ULTRA",
+    "wave": "WAVE 2",
+    "engine_badge": "MLX-SERVE · D7EB9383",
+    "subtitle": "552B MoE · 512 GiB · 1.2 TB/s · 80-Core Apple10 NAX · 48G S3-FIFO SSD Engram · 5.15× 1M Indexer · 100% Stock Weights",
+    "pills": [
+      { "value": "512G · 318G Wired", "label": "80-CORE M5U · 0 SWAP", "tone": "cyan" },
+      { "value": "KLD 0.0006 · 0 LEAK", "label": "10K CHAOS · 7/7 TOOLS", "tone": "green" },
+      { "value": "88.00 v2 · 91.96 v1", "label": "1,638 ITEMS · 0 ERR", "tone": "amber" }
+    ]
+  },
+  "top_kpis": {
+    "max_slo": {
+      "title": "MAX GOODPUT SLO",
+      "value": "88",
+      "unit": "OFF · 36 low",
+      "badge": "1,335 / 1,500 PK",
+      "subline": "OFF c=88 15.17/u @ 0.95s · low c=36 550 (1.02s) · c=128 1,500",
+      "tone": "green"
+    },
+    "cold_prefill": {
+      "title": "COLD PREFILL (4K → 1M)",
+      "value": "5,628",
+      "unit": "t/s @ 64K",
+      "badge": "4.09K 1M · 365MS W",
+      "subline": "16K 5.2K · 128K 5.57K · 256K 5.38K · 1M 4,090 (365ms warm)",
+      "tone": "cyan"
+    },
+    "solo_decode": {
+      "title": "SOLO DECODE (C=1 · 5W)",
+      "value": "118.6",
+      "unit": "Code · 118.2 Ag",
+      "badge": "COPY-FREE DSPARK",
+      "subline": "119 Code · 118 Ag · 92 JSON (+54%) · 85 Chat · 78 Pr · 98.5 @ 1M",
+      "tone": "purple"
+    },
+    "iq_and_vulcan": {
+      "title": "FRONTIER IQ v2 & IQ v1",
+      "value": "88.00",
+      "unit": "v2 · 91.96 v1",
+      "badge": "1,638 · 0 ERR",
+      "subline": "59/60 AIME · 92.9% GPQA · 86.7% APPS · 82.2% BBEH · 0 leak",
+      "tone": "amber"
+    }
+  },
+  "speed_column": {
+    "title": "GOODPUT SLO & PREFILL (552B)",
+    "subtitle": "Zero-Loss · p95 < 2s · ≥15/u",
+    "slo_ladder": [
+      { "conc": "c=8 OFF", "agg_tps": "346.2", "per_stream": "43.27", "p95_ttft": "0.20s", "mem_or_kv": "310G", "status": "PASS" },
+      { "conc": "c=32 OFF", "agg_tps": "820.9", "per_stream": "25.65", "p95_ttft": "0.39s", "mem_or_kv": "312G", "status": "PASS" },
+      { "conc": "c=64 OFF", "agg_tps": "1,189.1", "per_stream": "18.58", "p95_ttft": "0.69s", "mem_or_kv": "315G", "status": "PASS" },
+      { "conc": "c=88 OFF", "agg_tps": "1,335.3", "per_stream": "15.17", "p95_ttft": "0.95s", "mem_or_kv": "317G", "status": "MAX SLO ★" },
+      { "conc": "c=128 OFF", "agg_tps": "1,500.2", "per_stream": "11.72", "p95_ttft": "1.42s", "mem_or_kv": "318G", "status": "PEAK 1.5K" },
+      { "conc": "c=36 low", "agg_tps": "550.2", "per_stream": "15.28", "p95_ttft": "1.02s", "mem_or_kv": "314G", "status": "MAX LOW ★" },
+      { "conc": "c=96 low", "agg_tps": "876.9", "per_stream": "9.13", "p95_ttft": "1.83s", "mem_or_kv": "318G", "status": "PEAK LOW" }
+    ],
+    "prefill_ladder": [
+      { "depth": "16K / 32K", "tok_s": "5.25K / 5.62K", "note": "2.63s / 4.92s cold · 268 ms warm" },
+      { "depth": "64K", "tok_s": "5,628 t/s", "note": "9.86s cold · 270 ms warm · 16/16 MN" },
+      { "depth": "128K", "tok_s": "5,570 t/s", "note": "19.89s cold · 279 ms warm · 101.6 dec" },
+      { "depth": "256K / 512K", "tok_s": "5.38K / 4.88K", "note": "41.2s / 90.9s · 287 / 321 ms warm" },
+      { "depth": "1M (888K)", "tok_s": "4,090 t/s", "note": "217.1s cold · 365 ms warm · 98.5 dec" }
+    ],
+    "solo_workloads": {
+      "JSON": { "val": "92.3", "sub": "low · 90 OFF" },
+      "CODE": { "val": "118.6", "sub": "OFF · 98 low" },
+      "AGENTIC": { "val": "118.2", "sub": "low · 7/7" },
+      "THINK": { "val": "99.1", "sub": "Code max" },
+      "PROSE": { "val": "78.2", "sub": "max · 72 low" }
+    },
+    "roofline": [
+      { "label": "WIRED RAM", "value": "318.3 GiB", "sub": "183G free · 0.00M swap" },
+      { "label": "88W VOXEL", "value": "27m 01s", "sub": "1,231 pk · 1.05M tok" },
+      { "label": "7H IQ THERM", "value": "0.1% Cap", "sub": "139W · 85.9°C · 2.5K rpm" }
+    ]
+  },
+  "intelligence_column": {
+    "title": "FRONTIER IQ v2 (1,638 ITEMS · 10 PILLARS)",
+    "subtitle": "Stock d=1 · high · 0 Errors",
+    "pillars": [
+      { "name": "BBEH Extra Hard", "pct": 82.17, "tag": "230 · 0 ERR", "detail": "23 BIG-Bench Extra Hard tasks" },
+      { "name": "LiveBench", "pct": 80.77, "tag": "150 · 0 ERR", "detail": "Contamination-free 5-domain" },
+      { "name": "MuSR Deductive", "pct": 73.33, "tag": "150 · 0 ERR", "detail": "78% MM · 60% OP · 82% TA" },
+      { "name": "AIME 25+26", "pct": 98.34, "tag": "59/60 · HIGH", "detail": "100.0% AIME26 · 96.67% AIME25" },
+      { "name": "GPQA Diamond", "pct": 92.93, "tag": "184/198", "detail": "+4.04pp vs W1 · beats 4× Spark" },
+      { "name": "APPS-Competition", "pct": 86.67, "tag": "26/30", "detail": "+16.67pp vs W1 (64K un-cut)" },
+      { "name": "IFEval Strict", "pct": 97.12, "tag": "200 · 0 ERR", "detail": "96.5% prompt-strict · 0 cut" },
+      { "name": "MMLU-Pro", "pct": 89.00, "tag": "178/200", "detail": "14 stratified subjects · 0 err" },
+      { "name": "BFCL v3 Tools", "pct": 80.86, "tag": "207/256", "detail": "0 DSML leaks · 7/7 tool_audit" }
+    ],
+    "voxel_race": {
+      "standard_8w": "8/8 · 6m45s · 348 pk",
+      "mega": "88/88 · 27m01s · 1,231 pk"
+    },
+    "modes": [
+      { "label": "FRONTIER v2", "value": "88.00 IQ", "sub": "10P · 1,638 · 0 err", "tone": "amber" },
+      { "label": "IQ v1 (7P)", "value": "91.96 IQ", "sub": "+2.72 vs W1 · 1,108", "tone": "green" },
+      { "label": "HUMANEVAL", "value": "98.78%", "sub": "250s · 235.3 t/s", "tone": "cyan" },
+      { "label": "KLD-128", "value": "0.000598", "sub": "99.2% T5 · PASS", "tone": "purple" }
+    ]
+  },
+  "engine_column": {
+    "title": "WAVE 2 STACK & VERIFICATION",
+    "subtitle": "Apple10 Metal 4.1 · XNU-Safe 318G",
+    "kernel_wins": [
+      { "title": "RINGSLAB + 1-DISP ATTN", "metric": "3.28× (-115ms)", "detail": "15,360->80 launches · 12.3K TGEM · 0-ULP exact", "tone": "green" },
+      { "title": "EXACT 1M I8 INDEXER", "metric": "5.15× (224 TF)", "detail": "0/131K cand flips · 2.1× radix topk · 4.09K 1M", "tone": "cyan" },
+      { "title": "BATCHED GUMBEL REJECT", "metric": "~22× (2.56ms)", "detail": "Kills 3.65GB/rd f32 storm · c=36 low (+86%)", "tone": "purple" },
+      { "title": "48G S3-FIFO SSD ENGRAM", "metric": "0 PREAD @ c=128", "detail": "64-shard CLOCK + async prefetch · -124G wired", "tone": "amber" }
+    ],
+    "verification_gates": [
+      { "label": "KLD-128 High-Entropy Gate (<=0.002)", "value": "0.000598 PASS", "tone": "green" },
+      { "label": "OpenAI + Anthropic tool_audit.py", "value": "7 / 7 (0 leaks)", "tone": "green" },
+      { "label": "10,000-Client Adversarial Chaos (2h)", "value": "10,000/10K · 11/11", "tone": "green" },
+      { "label": "RULER 16K-128K MN / JSON / Tools", "value": "16/16 · 12/12 · 8/8", "tone": "cyan" },
+      { "label": "Ugly-Diverse 128-Prompt (c=3..120)", "value": "100% OK · 0 LEAK", "tone": "cyan" },
+      { "label": "Live IOReport/SMC (7h IQ / 2h 10K)", "value": "0.1% / 58% CLTM · 0 SW", "tone": "amber" }
+    ],
+    "platform_note": "Zero-loss stock weights (552B MoE + 196.6B FP8 SSD Engram + 14.2B DSpark): c=88 OFF / c=36 low MAX SLO (8× W1), 10K chaos 0 bleeds, -41.8 MiB active delta, 318 GiB peak wired (183 GiB OS headroom).",
+    "bottom_badges": [
+      { "value": "88 / 36", "label": "1,335 OFF · 550 low", "tone": "green" },
+      { "value": "5.63K PF", "label": "4.09K 1M · 365ms w", "tone": "cyan" },
+      { "value": "88.00 v2", "label": "91.96 v1 · 0 ERR", "tone": "amber" },
+      { "value": "88W VOXEL", "label": "27m01s · 1,231 pk", "tone": "purple" }
+    ]
+  },
+  "footer": {
+    "left": "Standard: github.com/bonellisystems/openllms-bench · Stack: ddalcu/mlx-serve + nvfp4_ds41 + davidtai/turbonax + jasontitus/metal-xray",
+    "right": "Project Hyperion M5 (Private) · Wave 2 · d7eb9383"
+  }
+}

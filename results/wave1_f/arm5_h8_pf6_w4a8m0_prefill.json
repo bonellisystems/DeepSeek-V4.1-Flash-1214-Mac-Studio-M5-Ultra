@@ -1,0 +1,126 @@
+{
+  "arm": "arm5_h8_pf6_w4a8m0",
+  "model_id": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "models_meta": {
+    "object": "list",
+    "data": [
+      {
+        "id": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+        "object": "model",
+        "created": 1797403524,
+        "owned_by": "mlx-serve",
+        "loaded": true,
+        "state": "ready",
+        "bytes_resident": 433591808064,
+        "bytes_on_disk": null,
+        "context_length": 1048576,
+        "max_model_len": 1048576,
+        "batched_decode": true,
+        "capabilities": [
+          "chat",
+          "tool_use",
+          "streaming",
+          "reasoning",
+          "json_schema"
+        ],
+        "input_modalities": [
+          "text"
+        ],
+        "agent_budget": {
+          "context": 1048576,
+          "output": 65536,
+          "compaction_reserve": 20000,
+          "too_small_for": {}
+        },
+        "engines": [
+          "mlx"
+        ],
+        "plugin": "nvfp4_ds41",
+        "meta": {
+          "architecture": "deepseek_v41",
+          "engine": "mlx",
+          "vocab_size": 129280,
+          "hidden_size": 5120,
+          "num_layers": 40,
+          "quantization": null,
+          "context_length": 1048576,
+          "context_state": "decided",
+          "context_source": "model_max",
+          "context_epoch": 0,
+          "model_max_tokens": 1048576,
+          "embedding_max_length": null,
+          "is_moe": true,
+          "drafter_loaded": false,
+          "drafter_path": null,
+          "mtp_loaded": false,
+          "mtp_available": false,
+          "spec_exact": false,
+          "kv_quant": "off",
+          "gen_temperature": null,
+          "gen_top_p": null,
+          "gen_top_k": null
+        }
+      }
+    ],
+    "machine": {
+      "os": "macos",
+      "model": "Mac17,15",
+      "free_mib": 101886,
+      "total_mib": 524288
+    }
+  },
+  "mem_before": {
+    "swapusage": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+    "Pages free": "2339838.",
+    "Pages active": "674096.",
+    "Pages wired down": "26562041.",
+    "Pages occupied by compressor": "2292."
+  },
+  "mem_after": {
+    "swapusage": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+    "Pages free": "2275108.",
+    "Pages active": "677110.",
+    "Pages wired down": "26623782.",
+    "Pages occupied by compressor": "2292."
+  },
+  "parallel_tools": null,
+  "cold_prefill": [
+    {
+      "target_tokens": 4096,
+      "prompt_tokens": 4096,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 818.74,
+      "cold_prefill_tps": 5002.8,
+      "warm_cached_tokens": 4095,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.88,
+      "decode_e2e_tps": 145.47,
+      "server_timings": {}
+    },
+    {
+      "target_tokens": 16384,
+      "prompt_tokens": 16384,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 2653.88,
+      "cold_prefill_tps": 6173.6,
+      "warm_cached_tokens": 16383,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.94,
+      "decode_e2e_tps": 136.16,
+      "server_timings": {}
+    },
+    {
+      "target_tokens": 65536,
+      "prompt_tokens": 65536,
+      "cold_cached_tokens": 0,
+      "cold_ttft_ms": 10372.65,
+      "cold_prefill_tps": 6318.2,
+      "warm_cached_tokens": 65535,
+      "decode_tokens": 128,
+      "decode_wall_s": 0.881,
+      "decode_e2e_tps": 145.23,
+      "server_timings": {}
+    }
+  ],
+  "kld_probes": []
+}
