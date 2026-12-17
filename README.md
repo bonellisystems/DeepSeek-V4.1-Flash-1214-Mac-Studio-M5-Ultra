@@ -1,6 +1,6 @@
-# Project Hyperion M5 — Official `DeepSeek-V4.1-Flash-1214` (552B) on Single Apple Mac Studio M5 Ultra (Wave 2)
+# DeepSeek-V4.1-Flash-1214 (552B) on Single Apple Mac Studio M5 Ultra — Wave 2
 
-![DeepSeek-V4.1-Flash-1214 Mac Studio M5 Ultra Wave 2 Retina Card](assets/hyperion-m5u-wave2-retina-card.png)
+![DeepSeek-V4.1-Flash-1214 Mac Studio M5 Ultra Wave 2 4K Retina Card](assets/hyperion-m5u-wave2-retina-4k.png)
 
 ## Canonical Benchmark Table (Thinking OFF & Effort `low`)
 
