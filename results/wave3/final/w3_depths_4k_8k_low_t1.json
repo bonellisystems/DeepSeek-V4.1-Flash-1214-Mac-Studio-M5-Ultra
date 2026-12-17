@@ -1,0 +1,107 @@
+{
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "label": "Wave 3 Effort low 4K/8K",
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "reasoning_effort": "low"
+  },
+  "depths": [
+    {
+      "depth_requested": 4096,
+      "ok": true,
+      "thinking": true,
+      "reasoning_effort": "low",
+      "temperature": 1.0,
+      "cold": {
+        "prompt_tokens": 3435,
+        "cached_tokens": 0,
+        "ttft_s": 0.8172,
+        "prefill_tps": 4203.1,
+        "decode_tps": 77.96,
+        "completion_tokens": 128,
+        "itl": {
+          "p50_ms": 16.28,
+          "p95_ms": 31.17,
+          "p99_ms": 35.71,
+          "mean_ms": 12.93,
+          "n": 126
+        },
+        "memory": {
+          "peak_gpu_in_use_gib": 308.21,
+          "peak_gpu_alloc_gib": 309.02,
+          "peak_rss_gib": null,
+          "swap_start_mb": 15.6,
+          "swap_peak_mb": 15.6,
+          "swap_delta_mb": 0.0,
+          "samples": 9
+        }
+      },
+      "cached": {
+        "prompt_tokens": 3433,
+        "cached_tokens": 3414,
+        "cache_hit_rate": 0.9945,
+        "ttft_s": 0.1053,
+        "effective_prefill_tps": 32606.7,
+        "decode_tps": 83.65,
+        "memory": {
+          "peak_gpu_in_use_gib": 307.32,
+          "peak_gpu_alloc_gib": 308.02,
+          "peak_rss_gib": null,
+          "swap_start_mb": 15.6,
+          "swap_peak_mb": 15.6,
+          "swap_delta_mb": 0.0,
+          "samples": 7
+        }
+      }
+    },
+    {
+      "depth_requested": 8192,
+      "ok": true,
+      "thinking": true,
+      "reasoning_effort": "low",
+      "temperature": 1.0,
+      "cold": {
+        "prompt_tokens": 6902,
+        "cached_tokens": 0,
+        "ttft_s": 1.4499,
+        "prefill_tps": 4760.4,
+        "decode_tps": 88.02,
+        "completion_tokens": 128,
+        "itl": {
+          "p50_ms": 0.03,
+          "p95_ms": 32.88,
+          "p99_ms": 36.46,
+          "mean_ms": 11.36,
+          "n": 127
+        },
+        "memory": {
+          "peak_gpu_in_use_gib": 308.77,
+          "peak_gpu_alloc_gib": 309.39,
+          "peak_rss_gib": null,
+          "swap_start_mb": 15.6,
+          "swap_peak_mb": 15.6,
+          "swap_delta_mb": 0.0,
+          "samples": 9
+        }
+      },
+      "cached": {
+        "prompt_tokens": 6900,
+        "cached_tokens": 6880,
+        "cache_hit_rate": 0.9971,
+        "ttft_s": 0.1108,
+        "effective_prefill_tps": 62294.1,
+        "decode_tps": 87.13,
+        "memory": {
+          "peak_gpu_in_use_gib": 307.31,
+          "peak_gpu_alloc_gib": 307.88,
+          "peak_rss_gib": null,
+          "swap_start_mb": 15.6,
+          "swap_peak_mb": 15.6,
+          "swap_delta_mb": 0.0,
+          "samples": 6
+        }
+      }
+    }
+  ]
+}

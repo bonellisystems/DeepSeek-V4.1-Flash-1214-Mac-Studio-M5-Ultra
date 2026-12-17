@@ -1,0 +1,39 @@
+{
+  "schema": "openllms-concurrency-slo/2.0",
+  "backends": [
+    "http://127.0.0.1:8080"
+  ],
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "max_tokens": 256,
+  "thinking": "off",
+  "temperature": 0.0,
+  "slo_gate": {
+    "p95_ttft_s_lt": 2.0,
+    "per_stream_wall_ge": 15.0
+  },
+  "summary": {
+    "max_slo_concurrency": 2,
+    "max_slo_agg_tok_s": 138.5,
+    "max_slo_per_stream_tok_s": 69.26,
+    "max_slo_p95_ttft_s": 0.293,
+    "peak_agg_concurrency": 2,
+    "peak_agg_tok_s": 138.5,
+    "cliff_concurrency": null
+  },
+  "rows": [
+    {
+      "concurrency": 2,
+      "ok": 2,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 512,
+      "wall_s": 3.7,
+      "agg_tok_s": 138.5,
+      "per_stream_wall_tok_s": 69.26,
+      "per_stream_dec_tok_s": 74.03,
+      "p50_ttft_s": 0.223,
+      "p95_ttft_s": 0.293,
+      "slo_pass": true
+    }
+  ]
+}
