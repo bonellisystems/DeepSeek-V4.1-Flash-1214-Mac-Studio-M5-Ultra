@@ -1,0 +1,466 @@
+{
+  "schema": "openllms-iq-standard/2.0",
+  "id": "Mac Studio M5 Ultra (512GB)-dsv41-1214-m5u-wave3-fast-tfast",
+  "machine_id": "Mac Studio M5 Ultra (512GB)",
+  "date": "2026-12-17",
+  "started_at": "2026-12-17T09:26:11Z",
+  "finished_at": "2026-12-17T11:27:45Z",
+  "tier": "fast",
+  "seed": 20261202,
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "label": "dsv41-1214-m5u-wave3-fast",
+  "pack": "lossless-mxfp4-mxfp8-engram-nvme-head8",
+  "engine": "mlx-serve-26.11.4+nvfp4_ds41-w3(c61d9196)",
+  "effort": "high",
+  "harness": "inspect_ai 0.3.297 + inspect_evals 0.30.0",
+  "serving_config": {
+    "concurrency": 24,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "max_tokens": 65536
+  },
+  "summary": {
+    "composite_index": 85.27,
+    "n_pillars": 4,
+    "n_samples": 443,
+    "humaneval_rush_score_pct": 98.78,
+    "humaneval_rush_wall_s": 367.0,
+    "humaneval_rush_tps": 196.6,
+    "wall_clock_s": 7293.92,
+    "overall_comp_tps": 168.4,
+    "prompt_tokens": 253534,
+    "completion_tokens": 1228000,
+    "reasoning_tokens": 1187568,
+    "avg_completion_tokens": 2772.0,
+    "total_tokens": 1482568,
+    "dsml_leaks": 0,
+    "dsml_leak_rate_pct": 0.0,
+    "empty_replies": 3,
+    "truncations": 3,
+    "token_limit_kills": 0,
+    "sample_errors": 0
+  },
+  "pillars": {
+    "humaneval_rush": {
+      "pillar": "Coding + Rush",
+      "score_pct": 98.78,
+      "n": 164,
+      "wall_clock_s": 367.0,
+      "components": [
+        "humaneval_rush"
+      ]
+    },
+    "bfcl_smoke": {
+      "pillar": "Tool Calling",
+      "score_pct": 76.56,
+      "n": 64,
+      "wall_clock_s": 992.0,
+      "components": [
+        "bfcl_smoke"
+      ]
+    },
+    "bbeh_extra_hard": {
+      "pillar": "Extra-Hard Reasoning",
+      "score_pct": 84.35,
+      "n": 115,
+      "wall_clock_s": 6925.0,
+      "components": [
+        "bbeh_extra_hard"
+      ]
+    },
+    "livebench": {
+      "pillar": "LiveBench Contamination-Free",
+      "score_pct": 81.37,
+      "n": 100,
+      "wall_clock_s": 5110.0,
+      "components": [
+        "livebench"
+      ]
+    }
+  },
+  "benchmarks": [
+    {
+      "id": "humaneval_rush",
+      "pillar": "Coding + Rush",
+      "pillar_group": "humaneval_rush",
+      "name": "HumanEval-164 Rush",
+      "status": "success",
+      "n_target": 164,
+      "n_scored": 164,
+      "score_pct": 98.78,
+      "stderr_pct": 0.86,
+      "wall_clock_s": 367.0,
+      "agg_completion_tps": 196.6,
+      "prompt_tokens": 31503,
+      "completion_tokens": 72147,
+      "reasoning_tokens": 59309,
+      "avg_completion_tokens": 439.9,
+      "total_tokens": 103650,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 98.78,
+        "verify.accuracy": 98.78,
+        "stderr": 0.86,
+        "verify.stderr": 0.86
+      }
+    },
+    {
+      "id": "bfcl_smoke",
+      "pillar": "Tool Calling",
+      "pillar_group": "bfcl_smoke",
+      "name": "BFCL v3 Smoke (64 stratified)",
+      "status": "success",
+      "n_target": 64,
+      "n_scored": 64,
+      "score_pct": 76.56,
+      "stderr_pct": 5.34,
+      "wall_clock_s": 992.0,
+      "agg_completion_tps": 13.0,
+      "prompt_tokens": 40789,
+      "completion_tokens": 12912,
+      "reasoning_tokens": 5236,
+      "avg_completion_tokens": 201.8,
+      "total_tokens": 53701,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 76.56,
+        "bfcl_scorer.accuracy": 76.56,
+        "stderr": 5.34,
+        "bfcl_scorer.stderr": 5.34,
+        "all": 76.56,
+        "bfcl_scorer.all": 76.56,
+        "irrelevance_acc": 75.0,
+        "bfcl_scorer.irrelevance_acc": 75.0,
+        "live_multiple_acc": 50.0,
+        "bfcl_scorer.live_multiple_acc": 50.0,
+        "live_parallel_acc": 75.0,
+        "bfcl_scorer.live_parallel_acc": 75.0,
+        "live_simple_acc": 75.0,
+        "bfcl_scorer.live_simple_acc": 75.0,
+        "multiple_acc": 87.5,
+        "bfcl_scorer.multiple_acc": 87.5,
+        "parallel_acc": 100.0,
+        "bfcl_scorer.parallel_acc": 100.0,
+        "parallel_multiple_acc": 75.0,
+        "bfcl_scorer.parallel_multiple_acc": 75.0,
+        "simple_python_acc": 75.0,
+        "bfcl_scorer.simple_python_acc": 75.0,
+        "all2": 5.34,
+        "bfcl_scorer.all2": 5.34,
+        "irrelevance_sterr": 16.37,
+        "bfcl_scorer.irrelevance_sterr": 16.37,
+        "live_multiple_sterr": 18.9,
+        "bfcl_scorer.live_multiple_sterr": 18.9,
+        "live_parallel_sterr": 16.37,
+        "bfcl_scorer.live_parallel_sterr": 16.37,
+        "live_simple_sterr": 16.37,
+        "bfcl_scorer.live_simple_sterr": 16.37,
+        "multiple_sterr": 12.5,
+        "bfcl_scorer.multiple_sterr": 12.5,
+        "parallel_sterr": 0.0,
+        "bfcl_scorer.parallel_sterr": 0.0,
+        "parallel_multiple_sterr": 16.37,
+        "bfcl_scorer.parallel_multiple_sterr": 16.37,
+        "simple_python_sterr": 16.37,
+        "bfcl_scorer.simple_python_sterr": 16.37
+      },
+      "breakdown": {
+        "irrelevance": {
+          "n": 8,
+          "correct": 6,
+          "pct": 75.0
+        },
+        "live_multiple": {
+          "n": 8,
+          "correct": 4,
+          "pct": 50.0
+        },
+        "live_parallel": {
+          "n": 8,
+          "correct": 6,
+          "pct": 75.0
+        },
+        "live_simple": {
+          "n": 8,
+          "correct": 6,
+          "pct": 75.0
+        },
+        "multiple": {
+          "n": 8,
+          "correct": 7,
+          "pct": 87.5
+        },
+        "parallel": {
+          "n": 8,
+          "correct": 8,
+          "pct": 100.0
+        },
+        "parallel_multiple": {
+          "n": 8,
+          "correct": 6,
+          "pct": 75.0
+        },
+        "simple_python": {
+          "n": 8,
+          "correct": 6,
+          "pct": 75.0
+        }
+      }
+    },
+    {
+      "id": "bbeh_extra_hard",
+      "pillar": "Extra-Hard Reasoning",
+      "pillar_group": "bbeh_extra_hard",
+      "name": "BBEH Extra Hard (115 stratified)",
+      "status": "success",
+      "n_target": 115,
+      "n_scored": 115,
+      "score_pct": 84.35,
+      "stderr_pct": null,
+      "wall_clock_s": 6925.0,
+      "agg_completion_tps": 110.2,
+      "prompt_tokens": 140478,
+      "completion_tokens": 763067,
+      "reasoning_tokens": 761907,
+      "avg_completion_tokens": 6635.4,
+      "total_tokens": 904579,
+      "dsml_leaks": 0,
+      "empty_replies": 1,
+      "truncations": 1,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 84.35,
+        "bbeh_scorer.accuracy": 84.35
+      },
+      "breakdown": {
+        "boardgame qa": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "boolean expressions": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "buggy tables": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "causal understanding": {
+          "n": 5,
+          "correct": 2,
+          "pct": 40.0
+        },
+        "disambiguation qa": {
+          "n": 5,
+          "correct": 4,
+          "pct": 80.0
+        },
+        "dyck languages": {
+          "n": 5,
+          "correct": 4,
+          "pct": 80.0
+        },
+        "geometric shapes": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "hyperbaton": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "linguini": {
+          "n": 5,
+          "correct": 3,
+          "pct": 60.0
+        },
+        "movie recommendation": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "multistep arithmetic": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "nycc": {
+          "n": 5,
+          "correct": 2,
+          "pct": 40.0
+        },
+        "object counting": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "object properties": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "sarc triples": {
+          "n": 5,
+          "correct": 2,
+          "pct": 40.0
+        },
+        "shuffled objects": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "spatial reasoning": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "sportqa": {
+          "n": 5,
+          "correct": 1,
+          "pct": 20.0
+        },
+        "temporal sequence": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "time arithmetic": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "web of lies": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        },
+        "word sorting": {
+          "n": 5,
+          "correct": 4,
+          "pct": 80.0
+        },
+        "zebra puzzles": {
+          "n": 5,
+          "correct": 5,
+          "pct": 100.0
+        }
+      }
+    },
+    {
+      "id": "livebench",
+      "pillar": "LiveBench Contamination-Free",
+      "pillar_group": "livebench",
+      "name": "LiveBench (100 stratified)",
+      "status": "success",
+      "n_target": 100,
+      "n_scored": 100,
+      "score_pct": 81.37,
+      "stderr_pct": null,
+      "wall_clock_s": 5110.0,
+      "agg_completion_tps": 74.3,
+      "prompt_tokens": 40764,
+      "completion_tokens": 379874,
+      "reasoning_tokens": 361116,
+      "avg_completion_tokens": 3798.7,
+      "total_tokens": 420638,
+      "dsml_leaks": 0,
+      "empty_replies": 2,
+      "truncations": 2,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "data_analysis": 83.6,
+        "decide_scorer.data_analysis": 83.6,
+        "instruction_following": 95.0,
+        "decide_scorer.instruction_following": 95.0,
+        "language": 88.75,
+        "decide_scorer.language": 88.75,
+        "math": 39.5,
+        "decide_scorer.math": 39.5,
+        "reasoning": 100.0,
+        "decide_scorer.reasoning": 100.0,
+        "livebench": 81.37,
+        "decide_scorer.livebench": 81.37
+      },
+      "breakdown": {
+        "data_analysis": {
+          "n": 20,
+          "correct": 15,
+          "pct": 75.0
+        },
+        "instruction_following": {
+          "n": 20,
+          "correct": 19,
+          "pct": 95.0
+        },
+        "language": {
+          "n": 20,
+          "correct": 17,
+          "pct": 85.0
+        },
+        "math": {
+          "n": 20,
+          "correct": 7,
+          "pct": 35.0
+        },
+        "reasoning": {
+          "n": 20,
+          "correct": 20,
+          "pct": 100.0
+        }
+      }
+    }
+  ],
+  "truncation_forensics": {
+    "humaneval_rush": {
+      "non_truncated_n": 164,
+      "non_truncated_correct": 162,
+      "non_truncated_pct": 98.78,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "harness_token_limit_kills": 0
+    },
+    "bfcl_smoke": {
+      "non_truncated_n": 64,
+      "non_truncated_correct": 49,
+      "non_truncated_pct": 76.56,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "harness_token_limit_kills": 0
+    },
+    "bbeh_extra_hard": {
+      "non_truncated_n": 114,
+      "non_truncated_correct": 97,
+      "non_truncated_pct": 85.09,
+      "truncated_n": 1,
+      "truncated_correct": 0,
+      "server_truncations": 1,
+      "harness_token_limit_kills": 0
+    },
+    "livebench": {
+      "non_truncated_n": 98,
+      "non_truncated_correct": 78,
+      "non_truncated_pct": 79.59,
+      "truncated_n": 2,
+      "truncated_correct": 0,
+      "server_truncations": 2,
+      "harness_token_limit_kills": 0
+    }
+  },
+  "notes": ""
+}

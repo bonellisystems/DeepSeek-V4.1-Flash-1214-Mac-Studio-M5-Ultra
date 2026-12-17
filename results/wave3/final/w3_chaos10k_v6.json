@@ -1,0 +1,191 @@
+{
+  "suite_version": "hyperion-chaos-10k-wave1h",
+  "verdict": "FAIL",
+  "passed": false,
+  "url": "http://127.0.0.1:8080",
+  "model_id": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "server_pid": 37919,
+  "clients": 10000,
+  "concurrency": 128,
+  "seed": 20261217,
+  "wall_s": 9733.503,
+  "aggregate_gen_tps": 42.17,
+  "aggregate_prompt_tps": 2338.21,
+  "counters": {
+    "completed": 10000,
+    "ok": 10000,
+    "failed": 0,
+    "server_5xx_or_crash": 0,
+    "cross_ticket_bleeds": 0,
+    "schema_violations": 0,
+    "dsml_leaks": 0,
+    "repetition_fails": 0,
+    "somaxconn_fails": 0,
+    "intentional_drops": 1044,
+    "replays_saved": 0,
+    "total_completion_tokens": 410474,
+    "total_prompt_tokens": 22759008
+  },
+  "class_stats": {
+    "jagged_burst": {
+      "total": 1680,
+      "ok": 1680,
+      "fail": 0,
+      "tokens": 57188
+    },
+    "kv_isolation_ticket": {
+      "total": 2201,
+      "ok": 2201,
+      "fail": 0,
+      "tokens": 59041
+    },
+    "midstream_disconnect": {
+      "total": 1044,
+      "ok": 1044,
+      "fail": 0,
+      "tokens": 5880
+    },
+    "adversarial_utf8_tok": {
+      "total": 1352,
+      "ok": 1352,
+      "fail": 0,
+      "tokens": 965
+    },
+    "strict_json_and_tools": {
+      "total": 1824,
+      "ok": 1824,
+      "fail": 0,
+      "tokens": 152027
+    },
+    "pathological_repeat": {
+      "total": 1067,
+      "ok": 1067,
+      "fail": 0,
+      "tokens": 135080
+    },
+    "somaxconn_burst": {
+      "total": 832,
+      "ok": 832,
+      "fail": 0,
+      "tokens": 293
+    }
+  },
+  "latency": {
+    "ttft_ms": {
+      "count": 8735,
+      "p50": 21571.33,
+      "p95": 66886.12,
+      "p99": 76845.85,
+      "max": 182182.32
+    },
+    "itl_ms": {
+      "count": 194357,
+      "p50": 0.09,
+      "p95": 935.03,
+      "p99": 42734.05,
+      "max": 1869180.95
+    },
+    "by_class_ttft_ms": {
+      "jagged_burst": {
+        "p50": 1.78,
+        "p95": 9.65,
+        "p99": 75.23
+      },
+      "kv_isolation_ticket": {
+        "p50": 41923.51,
+        "p95": 67352.75,
+        "p99": 76385.25
+      },
+      "midstream_disconnect": {
+        "p50": 1.32,
+        "p95": 3.77,
+        "p99": 13.53
+      },
+      "adversarial_utf8_tok": {
+        "p50": 40146.34,
+        "p95": 65595.36,
+        "p99": 72830.68
+      },
+      "strict_json_and_tools": {
+        "p50": 47915.17,
+        "p95": 75187.43,
+        "p99": 82688.5
+      },
+      "pathological_repeat": {
+        "p50": 0.9,
+        "p95": 2.69,
+        "p99": 15.69
+      },
+      "somaxconn_burst": {
+        "p50": 38756.86,
+        "p95": 67593.11,
+        "p99": 72024.28
+      }
+    }
+  },
+  "repetition_mean_rep16": 0.6362,
+  "xnu_memory": {
+    "vm_before": {
+      "wired_gib": 310.98,
+      "active_gib": 28.33,
+      "compressor_gib": 0.01,
+      "free_gib": 44.79
+    },
+    "vm_after": {
+      "wired_gib": 313.88,
+      "active_gib": 33.26,
+      "compressor_gib": 0.01,
+      "free_gib": 24.07
+    },
+    "peak_wired_gib": 319.97,
+    "max_wired_gib_limit": 380.0,
+    "rss_before_gib": 25.27,
+    "peak_rss_gib": 29.67,
+    "rss_after_gib": 29.07,
+    "props_before": {
+      "active_bytes": 326738104706,
+      "peak_bytes": 330355197206,
+      "available_bytes": 202437836800,
+      "max_safe_context": 1048576,
+      "cache_bytes": 0,
+      "weights_bytes": 359964766080,
+      "kv_cache_bytes": 407463936
+    },
+    "props_after": {
+      "active_bytes": 329280839482,
+      "peak_bytes": 332938950158,
+      "available_bytes": 194379415552,
+      "max_safe_context": 1048576,
+      "cache_bytes": 0,
+      "weights_bytes": 359964766080,
+      "kv_cache_bytes": 2477391104
+    },
+    "peak_active_bytes": 331327002426,
+    "peak_kv_bytes": 2842614784,
+    "non_kv_active_delta_mb": 450.9,
+    "kv_delta_mb": 1974.04
+  },
+  "swap": {
+    "before_raw": "total = 1024.00M  used = 23.56M  free = 1000.44M  (encrypted)",
+    "after_raw": "total = 1024.00M  used = 15.56M  free = 1008.44M  (encrypted)",
+    "before_mb": 23.56,
+    "peak_mb": 23.56,
+    "after_mb": 15.56,
+    "delta_mb": 0.0
+  },
+  "invariants": {
+    "zero_5xx_or_crash": true,
+    "zero_cross_request_ticket_bleed": true,
+    "zero_schema_or_tool_violations": true,
+    "zero_dsml_leaks": true,
+    "zero_repetition_or_nan_failures": true,
+    "zero_somaxconn_burst_failures": true,
+    "zero_unexpected_request_failures": true,
+    "zero_swap_usage": false,
+    "xnu_wired_under_limit": true,
+    "zero_active_memory_leak": true,
+    "post_chaos_liveness_pass": true
+  },
+  "post_liveness_err": null,
+  "saved_replays": []
+}
