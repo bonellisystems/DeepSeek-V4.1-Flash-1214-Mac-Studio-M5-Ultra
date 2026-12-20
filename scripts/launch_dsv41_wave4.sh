@@ -62,6 +62,9 @@ export MLX_SERVE_SAMPLED_ADAPTIVE_DRAFT="${MLX_SERVE_SAMPLED_ADAPTIVE_DRAFT:-1}"
 export MLX_SERVE_EARLY_COMMIT_FLUSH="${MLX_SERVE_EARLY_COMMIT_FLUSH:-1}"
 export MLX_SERVE_STAND_DRAFT="${MLX_SERVE_STAND_DRAFT:-1}"
 export MLX_SERVE_DRAFT_ALPHA="${MLX_SERVE_DRAFT_ALPHA:-1.0}"
+# Wave 4-M lossless media / cache accelerators (zero intelligence impact; override to 0 to disable)
+export MLX_SERVE_NVME_CACHE_COMPRESS="${MLX_SERVE_NVME_CACHE_COMPRESS:-1}"
+export MLX_SERVE_HW_JPEG_DECODE="${MLX_SERVE_HW_JPEG_DECODE:-1}"
 # Opt-in non-canonical levers strictly OFF by default so canonical runs remain 100% pure d=1 & copy-free
 export MLX_SERVE_COPY_SPEC="${MLX_SERVE_COPY_SPEC:-0}"
 export MLX_SERVE_EDT="${MLX_SERVE_EDT:-0}"

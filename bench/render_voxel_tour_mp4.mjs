@@ -49,6 +49,77 @@ const scorecardSec = Number(args['scorecard-sec'] || 12);
 const tourPerWorldSec = Number(args['world-sec'] || 0); // auto if 0
 const maxTopWorlds = Number(args['top-worlds'] || 12);
 const medianWorldsCount = Number(args['median-worlds'] || 2);
+const forceSoftwareEncode = Boolean(args['software-encode']);
+const forceHwEncode = Boolean(args['hw-encode']);
+
+let _vtH264Available = null;
+let _resolvedEncoder = null;
+
+function detectVideoToolboxH264() {
+  if (_vtH264Available !== null) return _vtH264Available;
+  try {
+    const out = execFileSync(FFMPEG, ['-hide_banner', '-encoders'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    _vtH264Available = /\bh264_videotoolbox\b/.test(out);
+  } catch {
+    _vtH264Available = false;
+  }
+  return _vtH264Available;
+}
+
+function resolveVideoEncoder() {
+  if (_resolvedEncoder !== null) return _resolvedEncoder;
+  if (forceSoftwareEncode) {
+    _resolvedEncoder = 'libx264';
+  } else if (forceHwEncode || process.platform === 'darwin') {
+    if (detectVideoToolboxH264()) {
+      _resolvedEncoder = 'h264_videotoolbox';
+    } else {
+      if (forceHwEncode) {
+        console.warn('[tour] h264_videotoolbox unavailable; falling back to libx264');
+      }
+      _resolvedEncoder = 'libx264';
+    }
+  } else {
+    _resolvedEncoder = 'libx264';
+  }
+  console.log(`[tour] Video encoder: ${_resolvedEncoder}${_resolvedEncoder === 'h264_videotoolbox' ? ' (AppleAVE2 hardware)' : ' (software)'}`);
+  return _resolvedEncoder;
+}
+
+function buildEncoderArgs(outPath, inputFps, outputFps = 60, crf = 19, encoder = resolveVideoEncoder()) {
+  const base = [
+    '-y', '-hide_banner', '-loglevel', 'warning',
+    '-f', 'image2pipe',
+    '-vcodec', 'mjpeg',
+    '-framerate', String(inputFps),
+    '-i', 'pipe:0',
+    '-r', String(outputFps),
+  ];
+  const codecArgs = encoder === 'h264_videotoolbox'
+    ? [
+        '-c:v', 'h264_videotoolbox',
+        '-q:v', String(Math.max(50, Math.min(85, Math.round(110 - crf * 2)))),
+      ]
+    : [
+        '-c:v', 'libx264',
+        '-preset', 'medium',
+        '-crf', String(crf),
+      ];
+  return [
+    ...base,
+    ...codecArgs,
+    '-pix_fmt', 'yuv420p',
+    '-color_range', 'tv',
+    '-colorspace', 'bt709',
+    '-color_primaries', 'bt709',
+    '-color_trc', 'bt709',
+    '-movflags', '+faststart',
+    outPath,
+  ];
+}
 
 if (!runDir || !fs.existsSync(path.join(runDir, 'mega-race-results.json'))) {
   console.error('Usage: render_voxel_tour_mp4.mjs --run-dir <dir> --out-dir <dir> --run-name <slug>');
@@ -112,26 +183,12 @@ function startStaticServer(results, extraRoot) {
 }
 
 function spawnEncoder(outPath, inputFps, outputFps = 60, crf = 19) {
-  const ff = spawn(FFMPEG, [
-    '-y', '-hide_banner', '-loglevel', 'warning',
-    '-f', 'image2pipe',
-    '-vcodec', 'mjpeg',
-    '-framerate', String(inputFps),
-    '-i', 'pipe:0',
-    '-r', String(outputFps),
-    '-c:v', 'libx264',
-    '-preset', 'medium',
-    '-crf', String(crf),
-    '-pix_fmt', 'yuv420p',
-    '-color_range', 'tv',
-    '-colorspace', 'bt709',
-    '-color_primaries', 'bt709',
-    '-color_trc', 'bt709',
-    '-movflags', '+faststart',
-    outPath,
-  ], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const enc = resolveVideoEncoder();
+  const ff = spawn(FFMPEG, buildEncoderArgs(outPath, inputFps, outputFps, crf, enc), {
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
   const done = new Promise((resolve, reject) => {
-    ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}`))));
+    ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg (${enc}) exited ${code}`))));
   });
   return { ff, done };
 }
@@ -782,6 +839,7 @@ async function main() {
       peakAggTps: results.peakAggTps,
       avgAggTps: results.avgAggTps,
       totalOutputTokens: results.totalOutputTokens,
+      videoEncoder: resolveVideoEncoder(),
       socialMp4: {
         file: `assets/voxel-race/${path.basename(outSocialMp4)}`,
         durationSec: +Number(socialInfo.format.duration).toFixed(2),

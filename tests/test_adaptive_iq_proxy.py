@@ -18,7 +18,10 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import tempfile
+import threading
 import time
+import types
 import unittest
 from pathlib import Path
 from typing import Any, Callable
@@ -31,6 +34,7 @@ if str(BENCH_DIR) not in sys.path:
 
 from adaptive_iq_proxy import (  # noqa: E402
     AdaptiveIQProxy,
+    AneScorer,
     BELIEF_SCAFFOLD_PROMPT,
     BranchResult,
     ProxyConfig,
@@ -41,10 +45,17 @@ from adaptive_iq_proxy import (  # noqa: E402
     _read_http_body,
     _read_http_headers,
     canonical_answer_key,
+    canonical_math_key,
+    cluster_math_answers,
     eval_local_calc,
     extract_last_boxed,
+    math_expressions_equivalent,
+    resolve_ane_compute_unit,
     trim_looped_tail,
     verify_branch,
+    verify_branches_parallel,
+    verify_math_candidate,
+    weighted_majority_vote,
 )
 
 
@@ -261,6 +272,150 @@ class TestAdaptiveComponents(unittest.TestCase):
         trimmed = trim_looped_tail(looped, ng)
         self.assertEqual(trimmed, f"Start reasoning cleanly. {phrase}")
         self.assertEqual(trimmed.count("tok0"), 1)
+
+    def test_nested_boxed_extraction_and_algebraic_equivalence_clustering(self) -> None:
+        # Nested braces and nested \boxed extraction
+        self.assertEqual(extract_last_boxed(r"Done: \boxed{\frac{\sqrt{4}}{4}}."), r"\frac{\sqrt{4}}{4}")
+        self.assertEqual(extract_last_boxed(r"\boxed{\frac{\frac{1}{2}}{1}}"), r"\frac{\frac{1}{2}}{1}")
+        self.assertEqual(extract_last_boxed(r"Draft \boxed{\text{ans} = \boxed{\frac{2}{4}}}"), r"\frac{2}{4}")
+        self.assertEqual(extract_last_boxed(r"Unbalanced \boxed{\frac{1}{2}"), None)
+
+        # Equivalent forms cluster together; distinct forms stay separate (both with SymPy and Fraction fallback)
+        equiv_samples = [r"\frac{1}{2}", "0.5", "2/4", r"\frac{2}{4}", r"\frac{\sqrt{4}}{4}", "3/4", "-0.5"]
+        clusters = cluster_math_answers(equiv_samples)
+        self.assertEqual(clusters, [[0, 1, 2, 3, 4], [5], [6]])
+        self.assertEqual(canonical_answer_key(r"\boxed{\frac{2}{4}}"), "BOXED:1/2")
+        self.assertEqual(canonical_answer_key(r"\boxed{0.5}"), "BOXED:1/2")
+        self.assertTrue(math_expressions_equivalent(r"\frac{1}{2}", "0.5"))
+        self.assertFalse(math_expressions_equivalent("1/2", "3/4"))
+
+        # Verify pure stdlib Fraction/AST path works identically when SymPy is absent
+        with patch("adaptive_iq_proxy._get_sympy", return_value=None):
+            self.assertEqual(cluster_math_answers(equiv_samples), [[0, 1, 2, 3, 4], [5], [6]])
+            ok_log2, detail_log2 = verify_math_candidate("log2(8) = 3")
+            self.assertTrue(ok_log2, detail_log2)
+            ok_log10, detail_log10 = verify_math_candidate("log10(100) = 2")
+            self.assertTrue(ok_log10, detail_log10)
+
+        # Explicit lhs = rhs residual verification & malformed input resilience
+        ok_eq, detail_eq = verify_math_candidate(r"\frac{2}{4} = 0.5")
+        self.assertTrue(ok_eq, detail_eq)
+        ok_bad_eq, detail_bad_eq = verify_math_candidate("2 + 2 = 5")
+        self.assertFalse(ok_bad_eq)
+        self.assertIn("residual", detail_bad_eq)
+        ok_assign, detail_assign = verify_math_candidate(r"x = \frac{1}{2}")
+        self.assertTrue(ok_assign, detail_assign)
+        self.assertEqual(canonical_math_key("x = 0.5"), canonical_math_key(r"x = \frac{2}{4}"))
+        ok_div0, _ = verify_math_candidate("1/0")
+        self.assertFalse(ok_div0)
+        ok_unbal, _ = verify_math_candidate(r"\frac{1}{2")
+        self.assertFalse(ok_unbal)
+        # Malformed strings must never raise
+        for junk in ("= =", "foo(", "(((", "", "NaN"):
+            res_ok, _ = verify_math_candidate(junk)
+            self.assertIsInstance(res_ok, bool)
+
+        # Weighted majority vote merges algebraically equivalent boxed answers
+        def _mk(bid: int, ans: str, lp: float) -> BranchResult:
+            sw = SlidingWindowConfidence(window=4, min_tokens_for_trigger=1)
+            sw.update(lp)
+            return BranchResult(branch_id=bid, content=rf"Final: \boxed{{{ans}}}", confidence=sw, verified=True)
+
+        branches = [
+            _mk(0, r"\frac{1}{2}", -0.45),
+            _mk(1, "0.5", -0.45),
+            _mk(2, "2/4", -0.45),
+            _mk(3, "3/4", -0.05),
+        ]
+        winner, meta = weighted_majority_vote(branches)
+        self.assertEqual(meta["winning_key"], "BOXED:1/2")
+        self.assertEqual(len(meta["cluster_weights"]), 2)
+        self.assertIn(winner.branch_id, (0, 1, 2))
+
+        # SymPy-only symbolic equivalence check (skipped cleanly if sympy missing)
+        try:
+            import sympy  # noqa: F401
+        except ImportError:
+            return
+        self.assertTrue(math_expressions_equivalent("(x**2 - 1)/(x - 1)", "x + 1"))
+        ok_sym_eq, detail_sym_eq = verify_math_candidate("(x + 1)**2 = x**2 + 2*x + 1")
+        self.assertTrue(ok_sym_eq, detail_sym_eq)
+
+    def test_ane_scorer_cpu_and_ne_isolation_and_noop(self) -> None:
+        # 1. Unset path is a zero-overhead no-op (never imports coremltools)
+        with patch.dict(sys.modules, {"coremltools": None}):
+            noop = AneScorer(None)
+            self.assertFalse(noop.enabled)
+            self.assertIsNone(noop.compute_unit_name)
+            self.assertIsNone(noop.score("hello"))
+
+            noop_empty = AneScorer("")
+            self.assertFalse(noop_empty.enabled)
+            self.assertIsNone(noop_empty.score("hello"))
+
+        # 2. Invalid path suffix & nonexistent path fail gracefully
+        bad_ext = AneScorer("/tmp/not_a_coreml_model.bin")
+        self.assertFalse(bad_ext.enabled)
+        self.assertIn(".mlpackage", bad_ext.load_error)
+
+        missing = AneScorer("/tmp/definitely_missing_scorer_12345.mlpackage")
+        self.assertFalse(missing.enabled)
+        self.assertIn("does not exist", missing.load_error)
+
+        # 3. Missing coremltools on valid .mlpackage warns and stays disabled cleanly
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pkg = Path(tmpdir) / "scorer.mlpackage"
+            pkg.mkdir()
+            with patch.dict(sys.modules, {"coremltools": None}):
+                no_ct = AneScorer(str(pkg))
+                self.assertFalse(no_ct.enabled)
+                self.assertIn("coremltools unavailable", no_ct.load_error)
+
+            # 4. Mocked coremltools verifies strict ComputeUnit.CPU_AND_NE pinning (NEVER ALL / CPU_AND_GPU)
+            captured: dict[str, Any] = {}
+
+            class _FakeComputeUnit:
+                CPU_ONLY = "CU_CPU_ONLY"
+                CPU_AND_NE = "CU_CPU_AND_NE"
+                CPU_AND_GPU = "CU_CPU_AND_GPU"
+                ALL = "CU_ALL"
+
+            class _FakeMLModel:
+                def __init__(self, path: str, compute_units: Any = None) -> None:
+                    captured["path"] = path
+                    captured["compute_units"] = compute_units
+
+                def get_spec(self) -> Any:
+                    inp = types.SimpleNamespace(name="text")
+                    return types.SimpleNamespace(description=types.SimpleNamespace(input=[inp]))
+
+                def predict(self, inputs: dict[str, Any]) -> dict[str, float]:
+                    captured["inputs"] = inputs
+                    return {"score": 0.875}
+
+            fake_ct = types.SimpleNamespace(
+                ComputeUnit=_FakeComputeUnit,
+                models=types.SimpleNamespace(MLModel=_FakeMLModel),
+            )
+            self.assertEqual(resolve_ane_compute_unit(fake_ct), _FakeComputeUnit.CPU_AND_NE)
+            with patch.dict(sys.modules, {"coremltools": fake_ct}):
+                scorer = AneScorer(str(pkg))
+                self.assertTrue(scorer.enabled, scorer.load_error)
+                self.assertEqual(scorer.compute_unit_name, "CPU_AND_NE")
+                self.assertEqual(captured["compute_units"], _FakeComputeUnit.CPU_AND_NE)
+                self.assertNotEqual(captured["compute_units"], _FakeComputeUnit.ALL)
+                self.assertNotEqual(captured["compute_units"], _FakeComputeUnit.CPU_AND_GPU)
+                self.assertAlmostEqual(scorer.score("candidate text") or 0.0, 0.875, places=6)
+                self.assertEqual(captured["inputs"], {"text": "candidate text"})
+
+            # 5. Poisoned compute unit equal to ALL is rejected
+            class _PoisonedCU:
+                CPU_AND_NE = "SAME"
+                ALL = "SAME"
+                CPU_AND_GPU = "GPU"
+
+            with self.assertRaises(RuntimeError):
+                resolve_ane_compute_unit(types.SimpleNamespace(ComputeUnit=_PoisonedCU))
 
 
 # ---------------------------------------------------------------------------
@@ -955,6 +1110,47 @@ class TestAdaptiveIQProxyE2E(unittest.IsolatedAsyncioTestCase):
         finally:
             await proxy.stop()
             await up.stop()
+
+    async def test_parallel_verifier_pool_concurrent_execution_and_health(self) -> None:
+        barrier = threading.Barrier(4, timeout=2.0)
+        seen_threads: set[int] = set()
+        lock = threading.Lock()
+
+        def _fake_math_sync(boxed: str, timeout_s: float) -> tuple[bool, str]:
+            del timeout_s
+            with lock:
+                seen_threads.add(threading.get_ident())
+            # All 4 branches MUST arrive at the barrier concurrently; sequential execution would time out.
+            barrier.wait()
+            time.sleep(0.08)
+            return verify_math_candidate(boxed)
+
+        branches = [
+            BranchResult(branch_id=i, content=rf"Ans: \boxed{{{expr}}}")
+            for i, expr in enumerate([r"\frac{1}{2}", "0.5", "2/4", "NaN"])
+        ]
+        with patch("adaptive_iq_proxy._run_sympy_math_sandbox_sync", side_effect=_fake_math_sync):
+            t0 = time.monotonic()
+            results = await verify_branches_parallel(branches, {}, max_workers=4)
+            elapsed = time.monotonic() - t0
+
+        self.assertEqual([r[0] for r in results], [True, True, True, False])
+        self.assertEqual([b.verified for b in branches], [True, True, True, False])
+        self.assertEqual(len(seen_threads), 4, f"Expected 4 distinct worker threads, got {len(seen_threads)}")
+        self.assertLess(elapsed, 0.30, f"Parallel pool took too long: {elapsed:.3f}s")
+
+        # Confirm proxy /health exposes verify_workers and ANE isolation status
+        proxy = AdaptiveIQProxy(ProxyConfig(upstream="http://127.0.0.1:8080", port=0, verify_workers=6))
+        p_port = await proxy.start()
+        try:
+            st, _, raw = await _http_call(p_port, "GET", "/health")
+            self.assertEqual(st, 200)
+            info = json.loads(raw)
+            self.assertEqual(info["verify_workers"], 6)
+            self.assertFalse(info["ane_scorer_enabled"])
+            self.assertIsNone(info["ane_compute_unit"])
+        finally:
+            await proxy.stop()
 
 
 if __name__ == "__main__":

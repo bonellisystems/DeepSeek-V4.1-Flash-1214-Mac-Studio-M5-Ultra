@@ -55,6 +55,7 @@ import asyncio
 import copy
 import hashlib
 import json
+import logging
 import math
 import operator
 import os
@@ -66,7 +67,10 @@ import tempfile
 import time
 import urllib.parse
 from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from fractions import Fraction
+from pathlib import Path
 from typing import Any
 
 # ---------------------------------------------------------------------------
@@ -75,6 +79,9 @@ from typing import Any
 
 VALID_MODES = ("passthrough", "deepconf", "adaptive", "race-verify", "belief-scaffold", "searchevo")
 ADAPTIVE_MODEL_SUFFIX = "-adaptive"
+DEFAULT_VERIFY_WORKERS = min(os.cpu_count() or 4, 16)
+ALLOWED_ANE_COMPUTE_UNIT_NAME = "CPU_AND_NE"
+logger = logging.getLogger("adaptive_iq_proxy")
 
 BELIEF_SCAFFOLD_PROMPT = (
     "Reasoning Scaffold (Belief-State & Entity Tracking): Inside your reasoning, maintain an "
@@ -239,24 +246,507 @@ def trim_looped_tail(text: str, ngram: tuple[str, ...] | None) -> str:
 # ---------------------------------------------------------------------------
 
 
-def extract_last_boxed(text: str) -> str | None:
-    """Extract the content of the last balanced `\\boxed{...}` in `text`."""
-    idx = text.rfind("\\boxed{")
-    if idx == -1:
+def _extract_braced_group(text: str, open_idx: int) -> tuple[str, int] | None:
+    """Parse a balanced `{...}` group starting at `open_idx`, respecting backslash escapes."""
+    if open_idx < 0 or open_idx >= len(text) or text[open_idx] != "{":
         return None
-    start = idx + len("\\boxed{")
     depth = 1
-    i = start
-    while i < len(text) and depth > 0:
+    i = open_idx + 1
+    n = len(text)
+    while i < n:
         ch = text[i]
+        if ch == "\\" and i + 1 < n and text[i + 1] in ("{", "}", "\\"):
+            i += 2
+            continue
         if ch == "{":
             depth += 1
         elif ch == "}":
             depth -= 1
             if depth == 0:
-                return text[start:i].strip()
+                return text[open_idx + 1 : i], i
         i += 1
     return None
+
+
+def extract_last_boxed(text: str) -> str | None:
+    """Extract the content of the last balanced `\\boxed{...}` in `text` (handles nested braces)."""
+    raw = text or ""
+    matches = list(re.finditer(r"\\boxed(?![A-Za-z])\s*\{", raw))
+    if not matches:
+        return None
+    last = matches[-1]
+    open_idx = last.end() - 1
+    group = _extract_braced_group(raw, open_idx)
+    if group is None:
+        return None
+    return group[0].strip()
+
+
+def _skip_ws(text: str, i: int) -> int:
+    while i < len(text) and text[i].isspace():
+        i += 1
+    return i
+
+
+def _rewrite_latex_math(expr: str) -> str:
+    """Normalize common LaTeX math (including nested `\\frac`, `\\sqrt`, `\\text`) to Python/SymPy syntax."""
+    s = (expr or "").strip()
+    s = s.replace("\u2212", "-").replace("\u00d7", "*").replace("\u00f7", "/").replace("\u03c0", "pi").replace("\u221a", "sqrt")
+    s = s.replace("$", "")
+    for token in (r"\left", r"\right", r"\displaystyle", r"\quad", r"\qquad", r"\,", r"\;", r"\!", r"\ "):
+        s = s.replace(token, "")
+    s = s.replace(r"\cdot", "*").replace(r"\times", "*").replace(r"\div", "/")
+    s = s.replace(r"\pi", "pi").replace(r"\infty", "oo")
+    s = s.replace(r"\{", "(").replace(r"\}", ")")
+
+    # Iteratively expand brace-balanced LaTeX commands so nested expressions resolve cleanly.
+    for _ in range(8):
+        out: list[str] = []
+        i = 0
+        changed = False
+        n = len(s)
+        while i < n:
+            if s[i] == "\\":
+                m = re.match(r"\\([A-Za-z]+)", s[i:])
+                if m:
+                    cmd = m.group(1)
+                    j = _skip_ws(s, i + len(m.group(0)))
+                    if cmd in ("frac", "dfrac", "tfrac") and j < n and s[j] == "{":
+                        g1 = _extract_braced_group(s, j)
+                        if g1 is not None:
+                            k = _skip_ws(s, g1[1] + 1)
+                            if k < n and s[k] == "{":
+                                g2 = _extract_braced_group(s, k)
+                                if g2 is not None:
+                                    out.append(f"(({g1[0]})/({g2[0]}))")
+                                    i = g2[1] + 1
+                                    changed = True
+                                    continue
+                    elif cmd == "sqrt":
+                        root_expr: str | None = None
+                        k = j
+                        if k < n and s[k] == "[":
+                            end_br = s.find("]", k + 1)
+                            if end_br != -1:
+                                root_expr = s[k + 1 : end_br].strip()
+                                k = _skip_ws(s, end_br + 1)
+                        if k < n and s[k] == "{":
+                            g = _extract_braced_group(s, k)
+                            if g is not None:
+                                if root_expr:
+                                    out.append(f"(({g[0]})**(1/({root_expr})))")
+                                else:
+                                    out.append(f"sqrt({g[0]})")
+                                i = g[1] + 1
+                                changed = True
+                                continue
+                    elif cmd in ("text", "mathrm", "mathbf", "operatorname") and j < n and s[j] == "{":
+                        g = _extract_braced_group(s, j)
+                        if g is not None:
+                            out.append(g[0].strip())
+                            i = g[1] + 1
+                            changed = True
+                            continue
+            out.append(s[i])
+            i += 1
+        s = "".join(out)
+        if not changed:
+            break
+
+    s = s.replace("^", "**")
+    s = s.replace("{", "(").replace("}", ")")
+    s = s.strip().rstrip(".,;")
+    # Insert safe implicit multiplication: `2x` -> `2*x`, `2(x+1)` -> `2*(x+1)`, `)(` -> `)*(`
+    s = re.sub(r"\b(\d+(?:\.\d+)?)\s*(?=[A-Za-z(])(?!([eE][+-]?\d))", r"\1*", s)
+    s = re.sub(r"(\))\s*(?=[A-Za-z0-9(])", r"\1*", s)
+    return s.strip()
+
+
+def _split_top_level_equation(expr: str) -> tuple[str, str] | None:
+    """Split on a single top-level `=` (ignoring `==`, `!=`, `<=`, `>=`, and nested delimiters)."""
+    depth = 0
+    eq_positions: list[int] = []
+    n = len(expr)
+    for i, ch in enumerate(expr):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif ch == "=" and depth == 0:
+            prev_ch = expr[i - 1] if i > 0 else ""
+            next_ch = expr[i + 1] if i + 1 < n else ""
+            if prev_ch in ("=", "!", "<", ">") or next_ch == "=":
+                continue
+            eq_positions.append(i)
+    if len(eq_positions) != 1:
+        return None
+    pos = eq_positions[0]
+    return expr[:pos].strip(), expr[pos + 1 :].strip()
+
+
+def _delimiters_balanced(s: str) -> bool:
+    stack: list[str] = []
+    pairs = {"{": "}", "(": ")", "[": "]"}
+    closing = set(pairs.values())
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s) and s[i + 1] in ("{", "}", "\\"):
+            i += 2
+            continue
+        if ch in pairs:
+            stack.append(pairs[ch])
+        elif ch in closing:
+            if not stack or stack.pop() != ch:
+                return False
+        i += 1
+    return not stack
+
+
+def _format_fraction_canon(val: Fraction) -> str:
+    if val.denominator == 1:
+        return str(val.numerator)
+    return f"{val.numerator}/{val.denominator}"
+
+
+def _exact_sqrt_if_rational(val: Fraction | float | int) -> Fraction | float:
+    if isinstance(val, int):
+        val = Fraction(val, 1)
+    if isinstance(val, Fraction):
+        if val < 0:
+            raise ValueError("sqrt of negative number")
+        num_r = math.isqrt(val.numerator)
+        den_r = math.isqrt(val.denominator)
+        if num_r * num_r == val.numerator and den_r * den_r == val.denominator:
+            return Fraction(num_r, den_r)
+        return math.sqrt(float(val))
+    if val < 0:
+        raise ValueError("sqrt of negative number")
+    return math.sqrt(float(val))
+
+
+def _eval_fraction_ast(node: ast.AST, *, allow_float_fallback: bool = True) -> Fraction | float:
+    """Safely evaluate arithmetic AST using exact `fractions.Fraction` wherever possible."""
+    if isinstance(node, ast.Expression):
+        return _eval_fraction_ast(node.body, allow_float_fallback=allow_float_fallback)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        if isinstance(node.value, int):
+            return Fraction(node.value, 1)
+        if not math.isfinite(node.value):
+            raise ValueError("non-finite literal")
+        return Fraction(str(node.value))
+    if isinstance(node, ast.Name):
+        if node.id == "pi" and allow_float_fallback:
+            return math.pi
+        if node.id == "e" and allow_float_fallback:
+            return math.e
+        raise ValueError(f"symbolic identifier: {node.id}")
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARYOPS:
+        operand = _eval_fraction_ast(node.operand, allow_float_fallback=allow_float_fallback)
+        return _SAFE_UNARYOPS[type(node.op)](operand)
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+        left = _eval_fraction_ast(node.left, allow_float_fallback=allow_float_fallback)
+        right = _eval_fraction_ast(node.right, allow_float_fallback=allow_float_fallback)
+        if isinstance(node.op, ast.Pow):
+            if isinstance(right, Fraction) and right.denominator == 1 and abs(right.numerator) <= 200:
+                if left == 0 and right.numerator < 0:
+                    raise ZeroDivisionError("0 to negative power")
+                return left ** right.numerator
+            if isinstance(right, Fraction) and right == Fraction(1, 2):
+                res = _exact_sqrt_if_rational(left)
+                if not allow_float_fallback and not isinstance(res, Fraction):
+                    raise ValueError("irrational sqrt")
+                return res
+            if not allow_float_fallback:
+                raise ValueError("non-integer exponent")
+            rf = float(right)
+            if abs(rf) > 200:
+                raise ValueError("exponent too large")
+            val = float(left) ** rf
+            if not math.isfinite(val):
+                raise ValueError("non-finite power")
+            return val
+        if isinstance(node.op, ast.Div):
+            if right == 0:
+                raise ZeroDivisionError("division by zero")
+            if isinstance(left, Fraction) and isinstance(right, Fraction):
+                return left / right
+            return float(left) / float(right)
+        if isinstance(node.op, ast.FloorDiv):
+            if right == 0:
+                raise ZeroDivisionError("division by zero")
+            if isinstance(left, Fraction) and isinstance(right, Fraction):
+                return Fraction(left // right, 1)
+            return Fraction(int(float(left) // float(right)), 1)
+        if isinstance(node.op, ast.Mod):
+            if right == 0:
+                raise ZeroDivisionError("modulo by zero")
+            if isinstance(left, Fraction) and isinstance(right, Fraction):
+                return left % right
+            return float(left) % float(right)
+        if isinstance(left, Fraction) and isinstance(right, Fraction):
+            return _SAFE_BINOPS[type(node.op)](left, right)
+        if not allow_float_fallback:
+            raise ValueError("non-rational operand")
+        val = _SAFE_BINOPS[type(node.op)](float(left), float(right))
+        if not math.isfinite(val):
+            raise ValueError("non-finite result")
+        return val
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        fn_name = node.func.id
+        args = [_eval_fraction_ast(a, allow_float_fallback=allow_float_fallback) for a in node.args]
+        if fn_name == "sqrt" and len(args) == 1:
+            res = _exact_sqrt_if_rational(args[0])
+            if not allow_float_fallback and not isinstance(res, Fraction):
+                raise ValueError("irrational sqrt")
+            return res
+        if fn_name == "abs" and len(args) == 1:
+            return abs(args[0])
+        if fn_name == "factorial" and len(args) == 1 and isinstance(args[0], Fraction) and args[0].denominator == 1:
+            if args[0].numerator < 0 or args[0].numerator > 2000:
+                raise ValueError("factorial out of bounds")
+            return Fraction(math.factorial(args[0].numerator), 1)
+        if fn_name in ("gcd", "lcm") and all(isinstance(a, Fraction) and a.denominator == 1 for a in args):
+            ints = [a.numerator for a in args]
+            return Fraction(getattr(math, fn_name)(*ints), 1)
+        if allow_float_fallback and fn_name in _SAFE_FUNCS:
+            fval = float(_SAFE_FUNCS[fn_name](*(float(a) for a in args)))
+            if not math.isfinite(fval):
+                raise ValueError("non-finite function result")
+            return fval
+    raise ValueError(f"unsupported math node: {type(node).__name__}")
+
+
+def _get_sympy() -> Any | None:
+    try:
+        import sympy  # type: ignore
+
+        return sympy
+    except Exception:
+        return None
+
+
+def _try_exact_or_float_eval(norm_expr: str) -> tuple[str, Fraction | float] | None:
+    if not norm_expr or len(norm_expr) > 512:
+        return None
+    try:
+        tree = ast.parse(norm_expr, mode="eval")
+    except SyntaxError:
+        return None
+    try:
+        val = _eval_fraction_ast(tree, allow_float_fallback=True)
+    except ZeroDivisionError:
+        raise
+    except Exception:
+        return None
+    if isinstance(val, Fraction):
+        return "exact", val
+    if isinstance(val, float) and math.isfinite(val):
+        # Snap near-integer float outputs only when extremely close (avoiding masking real residuals).
+        return "float", val
+    return None
+
+
+def _try_sympy_simplify(norm_expr: str) -> Any | None:
+    sympy = _get_sympy()
+    if sympy is None:
+        return None
+    try:
+        val = sympy.sympify(norm_expr, evaluate=True)
+        if val is None or val in (sympy.nan, sympy.zoo, sympy.oo, -sympy.oo):
+            return None
+        return sympy.simplify(val)
+    except Exception:
+        return None
+
+
+def canonical_math_key(expr: str) -> str:
+    """Canonicalize numeric/algebraic math expressions for equivalence clustering."""
+    raw = (expr or "").strip()
+    if not raw:
+        return ""
+    norm = _rewrite_latex_math(raw)
+    eq = _split_top_level_equation(norm)
+    if eq is not None:
+        lhs, rhs = eq
+        lhs_k = canonical_math_key(lhs)
+        rhs_k = canonical_math_key(rhs)
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", lhs):
+            return f"{lhs}={rhs_k}"
+        if lhs_k == rhs_k:
+            return rhs_k
+        return f"{lhs_k}={rhs_k}"
+
+    try:
+        ev = _try_exact_or_float_eval(norm)
+    except ZeroDivisionError:
+        return re.sub(r"\s+", "", raw)
+    if ev is not None:
+        kind, val = ev
+        if kind == "exact" and isinstance(val, Fraction):
+            return _format_fraction_canon(val)
+        if kind == "float" and isinstance(val, float):
+            return f"FLOAT:{val:.12g}"
+
+    sym = _try_sympy_simplify(norm)
+    if sym is not None:
+        sym_str = re.sub(r"\s+", "", str(sym))
+        # Preserve exact numeric equality if sympy simplified to a Rational/Integer/Float
+        if re.fullmatch(r"-?\d+(/\d+)?", sym_str):
+            return sym_str
+        return sym_str
+
+    return re.sub(r"\s+", "", raw)
+
+
+def math_expressions_equivalent(expr_a: str, expr_b: str) -> bool:
+    """Return True iff `expr_a` and `expr_b` are algebraically or numerically equivalent."""
+    a = (expr_a or "").strip()
+    b = (expr_b or "").strip()
+    if not a or not b:
+        return False
+    ka = canonical_math_key(a)
+    kb = canonical_math_key(b)
+    if ka == kb:
+        return True
+
+    na = _rewrite_latex_math(a)
+    nb = _rewrite_latex_math(b)
+    eq_a = _split_top_level_equation(na)
+    eq_b = _split_top_level_equation(nb)
+    if eq_a is not None and eq_b is not None:
+        return math_expressions_equivalent(eq_a[0], eq_b[0]) and math_expressions_equivalent(eq_a[1], eq_b[1])
+    if (eq_a is None) != (eq_b is None):
+        return False
+
+    try:
+        eva = _try_exact_or_float_eval(na)
+        evb = _try_exact_or_float_eval(nb)
+    except ZeroDivisionError:
+        return False
+    if eva is not None and evb is not None:
+        if isinstance(eva[1], Fraction) and isinstance(evb[1], Fraction):
+            return eva[1] == evb[1]
+        return math.isclose(float(eva[1]), float(evb[1]), rel_tol=1e-9, abs_tol=1e-12)
+
+    sympy = _get_sympy()
+    if sympy is not None:
+        try:
+            sa = sympy.sympify(na, evaluate=True)
+            sb = sympy.sympify(nb, evaluate=True)
+            diff = sympy.simplify(sa - sb)
+            if diff == 0:
+                return True
+            if hasattr(diff, "equals") and diff.equals(0) is True:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def cluster_math_answers(answers: list[str]) -> list[list[int]]:
+    """Group indices of algebraically equivalent math answers into clusters."""
+    clusters: list[list[int]] = []
+    reps: list[str] = []
+    for idx, ans in enumerate(answers):
+        placed = False
+        for c_idx, rep in enumerate(reps):
+            if math_expressions_equivalent(ans, rep):
+                clusters[c_idx].append(idx)
+                placed = True
+                break
+        if not placed:
+            reps.append(ans)
+            clusters.append([idx])
+    return clusters
+
+
+def verify_math_candidate(expr_or_text: str, *, require_boxed: bool = False) -> tuple[bool, str]:
+    """Verify a math candidate (`\\boxed{...}` or raw expression) with exact Fraction/AST + optional SymPy.
+
+    Checks delimiter balance, invalid sentinels (`NaN`/`zoo`/`inf`), division by zero, and
+    explicit `lhs = rhs` residuals without crashing on malformed expressions.
+    """
+    raw = (expr_or_text or "").strip()
+    boxed = extract_last_boxed(raw)
+    if boxed is not None:
+        expr = boxed
+    elif require_boxed:
+        return False, "missing balanced \\boxed{...} answer"
+    else:
+        expr = raw
+
+    if not expr or expr.lower() in ("nan", "zoo", "none", "error", "unknown", "inf", "-inf", "+inf", "undefined"):
+        return False, f"invalid math candidate: {expr!r}"
+    if not _delimiters_balanced(expr):
+        return False, f"unbalanced delimiters in math candidate: {expr!r}"
+
+    norm = _rewrite_latex_math(expr)
+    if not norm:
+        return False, "empty normalized math expression"
+
+    eq = _split_top_level_equation(norm)
+    if eq is not None:
+        lhs, rhs = eq
+        if not lhs or not rhs:
+            return False, f"malformed math equation: {expr!r}"
+        # Variable solution assignment like `x = 1/2`: verify RHS is valid and finite.
+        if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", lhs):
+            ok_rhs, detail_rhs = verify_math_candidate(rhs, require_boxed=False)
+            if not ok_rhs:
+                return False, f"invalid equation rhs for {lhs}: {detail_rhs}"
+            return True, f"math assignment verified: {lhs}={canonical_math_key(rhs)}"
+        try:
+            ev_l = _try_exact_or_float_eval(lhs)
+            ev_r = _try_exact_or_float_eval(rhs)
+        except ZeroDivisionError:
+            return False, f"division by zero in equation: {expr!r}"
+        if ev_l is not None and ev_r is not None:
+            if isinstance(ev_l[1], Fraction) and isinstance(ev_r[1], Fraction):
+                residual = ev_l[1] - ev_r[1]
+                if residual == 0:
+                    return True, f"math equation verified (residual=0): {_format_fraction_canon(ev_r[1])}"
+                return False, f"equation residual nonzero: {ev_l[1]} != {ev_r[1]}"
+            f_res = abs(float(ev_l[1]) - float(ev_r[1]))
+            if math.isclose(float(ev_l[1]), float(ev_r[1]), rel_tol=1e-9, abs_tol=1e-12):
+                return True, f"math equation verified (residual={f_res:.2e})"
+            return False, f"equation residual nonzero: diff={f_res:.3g}"
+        sympy = _get_sympy()
+        if sympy is not None:
+            try:
+                sl = sympy.sympify(lhs, evaluate=True)
+                sr = sympy.sympify(rhs, evaluate=True)
+                diff = sympy.simplify(sl - sr)
+                if diff == 0 or (hasattr(diff, "equals") and diff.equals(0) is True):
+                    return True, "SYMPY_EQ_OK:residual=0"
+                if not diff.free_symbols:
+                    return False, f"sympy equation residual nonzero: {diff}"
+                return True, f"SYMPY_EQ_OPEN:{lhs}={rhs}"
+            except Exception as exc:
+                return False, f"malformed math equation: {exc}"
+        return True, f"MATH_EQ_SYNTAX_OK:{norm}"
+
+    try:
+        ev = _try_exact_or_float_eval(norm)
+    except ZeroDivisionError:
+        return False, f"division by zero in math candidate: {expr!r}"
+    if ev is not None:
+        kind, val = ev
+        if kind == "exact" and isinstance(val, Fraction):
+            return True, f"MATH_EXACT_OK:{_format_fraction_canon(val)}"
+        return True, f"MATH_FLOAT_OK:{float(val):.12g}"
+
+    sympy = _get_sympy()
+    if sympy is not None:
+        try:
+            val = sympy.sympify(norm, evaluate=True)
+            if val is None or val in (sympy.nan, sympy.zoo, sympy.oo, -sympy.oo):
+                return False, f"invalid sympy value: {val!r}"
+            return True, f"SYMPY_OK:{sympy.simplify(val)}"
+        except Exception as exc:
+            return False, f"SYMPY_ERR:{exc}"
+
+    return True, f"MATH_SYNTAX_OK:{norm}"
 
 
 def canonical_answer_key(content: str, tool_calls: list[dict[str, Any]] | None = None) -> str:
@@ -278,8 +768,7 @@ def canonical_answer_key(content: str, tool_calls: list[dict[str, Any]] | None =
     text = (content or "").strip()
     boxed = extract_last_boxed(text)
     if boxed is not None:
-        norm = re.sub(r"\s+", "", boxed)
-        return "BOXED:" + norm
+        return "BOXED:" + canonical_math_key(boxed)
 
     # Check JSON object/array answers
     if (text.startswith("{") and text.endswith("}")) or (text.startswith("[") and text.endswith("]")):
@@ -312,6 +801,7 @@ class BranchResult:
     prune_reason: str = ""
     verified: bool | None = None
     verify_detail: str = ""
+    ane_score: float | None = None
     error: str = ""
     elapsed_s: float = 0.0
 
@@ -349,15 +839,28 @@ def weighted_majority_vote(branches: list[BranchResult]) -> tuple[BranchResult, 
         raise RuntimeError("No completed branches available for majority vote")
 
     clusters: dict[str, list[BranchResult]] = {}
+    boxed_reps: dict[str, str] = {}
     weights: dict[str, float] = {}
     for b in eligible:
         key = canonical_answer_key(b.content, b.tool_calls)
+        if key.startswith("BOXED:") and key not in clusters:
+            raw_boxed = extract_last_boxed(b.content) or key[6:]
+            for existing_key, existing_expr in boxed_reps.items():
+                if math_expressions_equivalent(raw_boxed, existing_expr):
+                    key = existing_key
+                    break
+            else:
+                boxed_reps[key] = raw_boxed
+        elif key.startswith("BOXED:") and key not in boxed_reps:
+            boxed_reps[key] = extract_last_boxed(b.content) or key[6:]
         clusters.setdefault(key, []).append(b)
         w = b.confidence.vote_weight
         if b.verified is True:
             w *= 2.0
         elif b.verified is False:
             w *= 0.25
+        if b.ane_score is not None and math.isfinite(b.ane_score):
+            w *= 0.5 + max(0.0, min(1.0, b.ane_score))
         if b.loop_guard.tripped:
             w *= 0.1
         weights[key] = weights.get(key, 0.0) + w
@@ -661,50 +1164,104 @@ def _run_python_sandbox_sync(code: str, prompt_asserts: list[str], run_doctest: 
 
 
 def _run_sympy_math_sandbox_sync(boxed: str, timeout_s: float) -> tuple[bool, str]:
-    """Validate a `\\boxed{...}` math answer in an isolated subprocess (fast sanity + SymPy parse)."""
-    script = f"""
-import re, sys
-expr = {boxed!r}.strip()
-if not expr or expr.lower() in ('nan', 'zoo', 'none', 'error', 'unknown'):
-    sys.exit(2)
-# Fast numeric / simple LaTeX fraction normalization
-norm = expr.replace('\\\\,', '').replace('\\\\left', '').replace('\\\\right', '').strip()
-m_frac = re.fullmatch(r'(-?)\\\\(?:d|t)?frac\\{{([^{{}}]+)\\}}\\{{([^{{}}]+)\\}}', norm)
-if m_frac:
-    norm = f"{{m_frac.group(1)}}(({{m_frac.group(2)}})/({{m_frac.group(3)}}))"
-try:
-    import sympy
-    val = None
-    try:
-        from sympy.parsing.latex import parse_latex
-        val = parse_latex(expr)
-    except Exception:
-        val = sympy.sympify(norm)
-    if val is None or val in (sympy.nan, sympy.zoo):
-        sys.exit(3)
-    print('SYMPY_OK:' + str(sympy.simplify(val)))
-except ImportError:
-    # No sympy installed: verify balanced braces & numeric/algebraic sanity
-    if norm.count('(') != norm.count(')') or norm.count('{{') != norm.count('}}'):
-        sys.exit(4)
-    print('MATH_SYNTAX_OK:' + norm)
-except Exception as exc:
-    print('SYMPY_ERR:' + str(exc), file=sys.stderr)
-    sys.exit(5)
-"""
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-I", "-c", script],
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            env={"PATH": os.environ.get("PATH", ""), "PYTHONNOUSERSITE": "1"},
-        )
-    except subprocess.TimeoutExpired:
-        return False, f"sympy verifier timed out after {timeout_s:.1f}s"
-    if proc.returncode == 0:
-        return True, proc.stdout.strip()
-    return False, (proc.stderr or proc.stdout).strip() or f"sympy rc={proc.returncode}"
+    """Validate a `\\boxed{...}` math answer (exact Fraction/AST + optional SymPy, zero GPU)."""
+    del timeout_s  # Exact/SymPy in-thread verifier enforces strict exponent/factorial bounds.
+    return verify_math_candidate(boxed, require_boxed=False)
+
+
+# ---------------------------------------------------------------------------
+# ANE-Only CoreML Neural Scorer Hook (strictly `CPU_AND_NE`, 0.0% GPU usage)
+# ---------------------------------------------------------------------------
+
+
+def resolve_ane_compute_unit(ct_module: Any | None = None) -> Any:
+    """Resolve `coremltools.ComputeUnit.CPU_AND_NE` strictly (never `.ALL` or `.CPU_AND_GPU`)."""
+    if ct_module is None:
+        import coremltools as ct_module  # type: ignore
+    cu_enum = getattr(ct_module, "ComputeUnit", None)
+    cu = getattr(cu_enum, ALLOWED_ANE_COMPUTE_UNIT_NAME, None)
+    if cu is None:
+        raise RuntimeError(f"coremltools.ComputeUnit.{ALLOWED_ANE_COMPUTE_UNIT_NAME} unavailable")
+    for forbidden_name in ("ALL", "CPU_AND_GPU"):
+        forbidden_val = getattr(cu_enum, forbidden_name, None)
+        if forbidden_val is not None and cu == forbidden_val:
+            raise RuntimeError(f"Refusing GPU-contending compute unit: {forbidden_name}")
+    return cu
+
+
+class AneScorer:
+    """Optional CoreML candidate scorer strictly pinned to `ct.ComputeUnit.CPU_AND_NE`.
+
+    Zero-overhead no-op when `model_path` is unset (`None` or empty string).
+    Never uses `ct.ComputeUnit.ALL` or `CPU_AND_GPU`, guaranteeing 0.0% GPU contention.
+    """
+
+    def __init__(self, model_path: str | None = None) -> None:
+        self.model_path: str | None = str(model_path).strip() if model_path else None
+        self.enabled: bool = False
+        self.compute_unit: Any = None
+        self.compute_unit_name: str | None = None
+        self.load_error: str = ""
+        self._model: Any = None
+        self._load_attempted: bool = False
+        if self.model_path:
+            self._validate_and_load()
+
+    def _validate_and_load(self) -> None:
+        self._load_attempted = True
+        assert self.model_path is not None
+        p = Path(self.model_path)
+        if p.suffix.lower() not in (".mlpackage", ".mlmodelc"):
+            self.load_error = f"ANE scorer path must end with .mlpackage or .mlmodelc: {p}"
+            logger.warning("%s", self.load_error)
+            return
+        if not p.exists():
+            self.load_error = f"ANE scorer model path does not exist: {p}"
+            logger.warning("%s", self.load_error)
+            return
+        try:
+            import coremltools as ct  # type: ignore
+        except Exception as exc:
+            self.load_error = f"coremltools unavailable; ANE scorer disabled ({exc})"
+            logger.warning("%s", self.load_error)
+            return
+        try:
+            cu = resolve_ane_compute_unit(ct)
+            self._model = ct.models.MLModel(str(p), compute_units=cu)
+            self.compute_unit = cu
+            self.compute_unit_name = ALLOWED_ANE_COMPUTE_UNIT_NAME
+            self.enabled = True
+        except Exception as exc:
+            self.load_error = f"failed to load ANE scorer on {ALLOWED_ANE_COMPUTE_UNIT_NAME}: {exc}"
+            logger.warning("%s", self.load_error)
+
+    def score(self, text: str, *, context: str = "") -> float | None:
+        """Score one candidate on CPU+ANE only; returns `None` immediately when disabled."""
+        if not self.enabled or self._model is None:
+            return None
+        try:
+            inputs: dict[str, Any] = {"text": text}
+            if context:
+                inputs["context"] = context
+            spec = self._model.get_spec() if hasattr(self._model, "get_spec") else None
+            if spec is not None and hasattr(spec, "description") and hasattr(spec.description, "input"):
+                names = [inp.name for inp in spec.description.input]
+                if names:
+                    inputs = {n: (context if "context" in n.lower() else text) for n in names}
+            out = self._model.predict(inputs)
+            if isinstance(out, dict):
+                for key in ("score", "confidence", "quality", "logit"):
+                    if key in out:
+                        val = float(out[key])
+                        return val if math.isfinite(val) else None
+                for val in out.values():
+                    if isinstance(val, (int, float)):
+                        fv = float(val)
+                        return fv if math.isfinite(fv) else None
+            return None
+        except Exception as exc:
+            logger.warning("ANE scorer predict failed: %s", exc)
+            return None
 
 
 def _find_node_binary() -> str | None:
@@ -802,10 +1359,26 @@ def _run_js_syntax_sandbox_sync(blocks: list[tuple[str, bool]], timeout_s: float
     return True, f"js/html node --check verified ({len(blocks)} block(s))"
 
 
-async def verify_branch(branch: BranchResult, request_body: dict[str, Any], timeout_s: float = 3.0) -> tuple[bool, str]:
+async def _run_on_pool(executor: ThreadPoolExecutor | None, fn: Any, *args: Any) -> Any:
+    if executor is not None:
+        return await asyncio.get_running_loop().run_in_executor(executor, fn, *args)
+    return await asyncio.to_thread(fn, *args)
+
+
+async def verify_branch(
+    branch: BranchResult,
+    request_body: dict[str, Any],
+    timeout_s: float = 3.0,
+    *,
+    executor: ThreadPoolExecutor | None = None,
+    ane_scorer: AneScorer | None = None,
+) -> tuple[bool, str]:
     """Run the highest-signal isolated verifier applicable to `(branch, request_body)`."""
     if branch.error:
         return False, f"branch error: {branch.error}"
+
+    if ane_scorer is not None and ane_scorer.enabled:
+        branch.ane_score = await _run_on_pool(executor, ane_scorer.score, branch.content)
 
     # 1. JSON Schema / Tool Call Schema verifier
     j_ok, j_detail = verify_json_or_tools(branch, request_body)
@@ -817,13 +1390,13 @@ async def verify_branch(branch: BranchResult, request_body: dict[str, Any], time
     if py_explicit:
         code = "\n\n".join(b.strip() for b in py_explicit if b.strip())
         prompt_asserts, has_doctest = _extract_prompt_tests(request_body.get("messages") or [])
-        return await asyncio.to_thread(_run_python_sandbox_sync, code, prompt_asserts, has_doctest, timeout_s)
+        return await _run_on_pool(executor, _run_python_sandbox_sync, code, prompt_asserts, has_doctest, timeout_s)
 
     # 3. JavaScript / HTML / Three.js / WebGL syntax check via local `node --check`
     js_blocks = _extract_js_blocks(branch.content)
     js_note = ""
     if js_blocks:
-        js_ok, js_detail = await asyncio.to_thread(_run_js_syntax_sandbox_sync, js_blocks, timeout_s)
+        js_ok, js_detail = await _run_on_pool(executor, _run_js_syntax_sandbox_sync, js_blocks, timeout_s)
         if js_ok is not None:
             return js_ok, js_detail
         js_note = f" ({js_detail})"
@@ -832,17 +1405,49 @@ async def verify_branch(branch: BranchResult, request_body: dict[str, Any], time
     code = _extract_python_code(branch.content)
     if code is not None and not js_blocks:
         prompt_asserts, has_doctest = _extract_prompt_tests(request_body.get("messages") or [])
-        return await asyncio.to_thread(_run_python_sandbox_sync, code, prompt_asserts, has_doctest, timeout_s)
+        return await _run_on_pool(executor, _run_python_sandbox_sync, code, prompt_asserts, has_doctest, timeout_s)
 
-    # 5. SymPy / math verifier for \boxed{...}
+    # 5. Exact Fraction/AST + optional SymPy math verifier for \boxed{...}
     boxed = extract_last_boxed(branch.content)
     if boxed is not None:
-        return await asyncio.to_thread(_run_sympy_math_sandbox_sync, boxed, timeout_s)
+        return await _run_on_pool(executor, _run_sympy_math_sandbox_sync, boxed, timeout_s)
 
     # 6. General non-empty, non-looping sanity pass
     if branch.content.strip() and not branch.loop_guard.tripped:
         return True, f"non-empty non-looping text verified{js_note}"
     return False, f"empty or looping output{js_note}"
+
+
+async def verify_branches_parallel(
+    branches: list[BranchResult],
+    request_body: dict[str, Any],
+    *,
+    timeout_s: float = 3.0,
+    executor: ThreadPoolExecutor | None = None,
+    max_workers: int | None = None,
+    ane_scorer: AneScorer | None = None,
+) -> list[tuple[bool, str]]:
+    """Verify multiple candidate branches concurrently on a bounded CPU `ThreadPoolExecutor`."""
+    if not branches:
+        return []
+    owns_pool = executor is None
+    pool = executor or ThreadPoolExecutor(
+        max_workers=max(1, max_workers or min(len(branches), DEFAULT_VERIFY_WORKERS)),
+        thread_name_prefix="iq-verify",
+    )
+    try:
+        async def _verify_one(br: BranchResult) -> tuple[bool, str]:
+            ok, detail = await verify_branch(
+                br, request_body, timeout_s=timeout_s, executor=pool, ane_scorer=ane_scorer
+            )
+            br.verified = ok
+            br.verify_detail = detail
+            return ok, detail
+
+        return list(await asyncio.gather(*(_verify_one(b) for b in branches)))
+    finally:
+        if owns_pool:
+            pool.shutdown(wait=True, cancel_futures=False)
 
 
 # ---------------------------------------------------------------------------
@@ -1058,6 +1663,8 @@ class ProxyConfig:
     ngram: int = 16
     loop_repeats: int = 3
     verify_timeout: float = 3.0
+    verify_workers: int = DEFAULT_VERIFY_WORKERS
+    ane_scorer_model: str | None = None
     upstream_timeout: float = 1800.0
     enable_calc_hook: bool = True
     branch_temp_floor: float = 0.6
@@ -1071,6 +1678,9 @@ class AdaptiveIQProxy:
         self.up_host, self.up_port, self.up_prefix = _parse_upstream_url(config.upstream)
         self.server: asyncio.AbstractServer | None = None
         self.bound_port: int = config.port
+        self.verify_workers: int = max(1, int(config.verify_workers))
+        self._verify_pool = ThreadPoolExecutor(max_workers=self.verify_workers, thread_name_prefix="iq-verify")
+        self.ane_scorer = AneScorer(config.ane_scorer_model)
         self.stats: dict[str, int] = {
             "requests_total": 0,
             "upstream_calls": 0,
@@ -1099,6 +1709,7 @@ class AdaptiveIQProxy:
             self.server.close()
             await self.server.wait_closed()
             self.server = None
+        self._verify_pool.shutdown(wait=False, cancel_futures=True)
 
     def _resolve_mode(self, headers: dict[str, str], body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         mode = self.config.mode
@@ -1642,13 +2253,17 @@ class AdaptiveIQProxy:
         try:
             while pending:
                 done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-                for fut in done:
-                    br = fut.result()
-                    ok, detail = await verify_branch(br, body, timeout_s=verify_timeout)
-                    br.verified = ok
-                    br.verify_detail = detail
+                done_branches = [fut.result() for fut in done]
+                await verify_branches_parallel(
+                    done_branches,
+                    body,
+                    timeout_s=verify_timeout,
+                    executor=self._verify_pool,
+                    ane_scorer=self.ane_scorer,
+                )
+                for br in done_branches:
                     completed.append(br)
-                    if ok and winner is None:
+                    if br.verified and winner is None:
                         winner = br
                         # Immediately cancel all remaining upstream lanes!
                         for rem in pending:
@@ -1771,7 +2386,13 @@ class AdaptiveIQProxy:
 
         # Layer 3: Verify-Before-Exit if verifier flags a concrete failure (broken JSON/code/math)
         if verify_exit and not br.tool_calls and not br.error:
-            ok, detail = await verify_branch(br, body, timeout_s=self.config.verify_timeout)
+            ok, detail = await verify_branch(
+                br,
+                body,
+                timeout_s=self.config.verify_timeout,
+                executor=self._verify_pool,
+                ane_scorer=self.ane_scorer,
+            )
             br.verified = ok
             br.verify_detail = detail
             if not ok:
@@ -1789,7 +2410,13 @@ class AdaptiveIQProxy:
                 retry_p["messages"] = retry_msgs
                 br2, calc_events2 = await self._run_with_calc_hook(retry_p)
                 calc_events.extend(calc_events2)
-                ok2, detail2 = await verify_branch(br2, body, timeout_s=self.config.verify_timeout)
+                ok2, detail2 = await verify_branch(
+                    br2,
+                    body,
+                    timeout_s=self.config.verify_timeout,
+                    executor=self._verify_pool,
+                    ane_scorer=self.ane_scorer,
+                )
                 br2.verified = ok2
                 br2.verify_detail = detail2
                 br = br2
@@ -1900,6 +2527,9 @@ class AdaptiveIQProxy:
                         "status": "ok",
                         "mode": self.config.mode,
                         "upstream": self.config.upstream,
+                        "verify_workers": self.verify_workers,
+                        "ane_scorer_enabled": self.ane_scorer.enabled,
+                        "ane_compute_unit": self.ane_scorer.compute_unit_name,
                         "stats": self.stats,
                     },
                 )
@@ -1984,6 +2614,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--window", type=int, default=32, help="Sliding window size W for C_group (default: 32)")
     ap.add_argument("--ngram", type=int, default=16, help="Rolling N-gram repetition length inside reasoning (default: 16)")
     ap.add_argument("--verify-timeout", type=float, default=3.0, help="Isolated CPU sandbox verification timeout in seconds (default: 3.0)")
+    ap.add_argument("--verify-workers", type=int, default=DEFAULT_VERIFY_WORKERS, help=f"Parallel CPU verifier worker threads (default: {DEFAULT_VERIFY_WORKERS})")
+    ap.add_argument("--ane-scorer-model", default=None, help="Optional CoreML .mlpackage/.mlmodelc scorer path pinned strictly to CPU_AND_NE (0%% GPU)")
     ap.add_argument("--upstream-timeout", type=float, default=1800.0, help="Upstream request timeout in seconds (default: 1800)")
     ap.add_argument("--disable-calc-hook", action="store_true", help="Disable deterministic local CPU <calc> hook")
     return ap
@@ -2015,6 +2647,8 @@ def main() -> int:
         window=args.window,
         ngram=args.ngram,
         verify_timeout=args.verify_timeout,
+        verify_workers=args.verify_workers,
+        ane_scorer_model=args.ane_scorer_model,
         upstream_timeout=args.upstream_timeout,
         enable_calc_hook=not args.disable_calc_hook,
     )
