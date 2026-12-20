@@ -1,5 +1,8 @@
 # DeepSeek-V4.1-Flash-1214 (552B) on Single Apple Mac Studio M5 Ultra — Wave 3
 
+> [!WARNING]
+> **Wave 4 Staging Artifacts (`scripts/launch_dsv41_wave4.sh`, `scripts/dspark_self_distill.py`, `bench/adaptive_iq_proxy.py`, and Wave 4 tests) are BETA — NOT BENCHMARKED YET.** They have only passed unit/GPU tests and a short functional smoke check; full benchmark verification is pending. All verified performance and intelligence numbers below are from **Wave 3**.
+
 ![DeepSeek-V4.1-Flash-1214 Mac Studio M5 Ultra Wave 3 4K Retina Card](assets/hyperion-m5u-wave3-retina-4k.png)
 
 ## Canonical Benchmark Table (Thinking OFF & Effort `low`)
@@ -118,6 +121,11 @@ TNX_GEMM_NO_DEAD_TG=1 \
 ```
 
 ---
+
+## Wave 4 Staging Artifacts (BETA — Not Benchmarked Yet)
+
+> [!CAUTION]
+> **Status: BETA / Unbenchmarked.** The Wave 4 files currently on `main` (`scripts/launch_dsv41_wave4.sh`, `scripts/dspark_self_distill.py`, `bench/adaptive_iq_proxy.py`, `tests/test_encoding_parity.py`, `tests/test_adaptive_iq_proxy.py`, `tests/test_dspark_self_distill.py`) were pushed prior to running the full benchmark suite. Do **not** treat them as benchmarked or production-verified; use the **Wave 3** launch command above for verified results until Wave 4 benchmarks are completed.
 
 ## Credits
 - Model: [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (MIT)

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Offline Lossless DSpark (`mtp.0..2`) Self-Distillation Pipeline for DeepSeek-V4.1-Flash-1214.
+"""[BETA — NOT BENCHMARKED YET] Offline Lossless DSpark (`mtp.0..2`) Self-Distillation Pipeline for DeepSeek-V4.1-Flash-1214.
+
+Status: Experimental Wave 4 tool (unit-tested only; full benchmark verification is pending).
 
 Mathematical 0.000000-KL Guarantee:
   This pipeline optimizes ONLY DeepSeek-V4.1-Flash-1214's 3-layer DSpark MTP draft

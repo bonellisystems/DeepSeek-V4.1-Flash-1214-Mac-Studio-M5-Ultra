@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Opt-In Adaptive Test-Time Intelligence Sidecar Proxy for DeepSeek-V4.1 / mlx-serve.
+"""[BETA — NOT BENCHMARKED YET] Opt-In Adaptive Test-Time Intelligence Sidecar Proxy for DeepSeek-V4.1 / mlx-serve.
+
+Status: Experimental Wave 4 tool (unit-tested only; full benchmark verification is pending).
 
 Zero-heavy-dependency (Python 3.12+ stdlib asyncio + optional sympy) OpenAI-compatible
 sidecar proxy listening on `:8081` (default) and forwarding to upstream `mlx-serve`
