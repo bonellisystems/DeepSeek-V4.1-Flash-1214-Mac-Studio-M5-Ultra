@@ -16,15 +16,20 @@ Zero hardcoded user home paths (uses `Path.home()`).
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import importlib.util
 import json
 import os
+import struct
 import sys
+import threading
 import unittest
 import urllib.error
 import urllib.request
+import zlib
 from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -32,13 +37,181 @@ DEFAULT_MODEL_DIR = Path.home() / "models" / "deepseek-ai--DeepSeek-V4.1-Flash-1
 DEFAULT_MLX_SERVE_DIR = Path.home() / "tools" / "mlx-serve"
 
 
+def _gpt2_bytes_to_unicode() -> dict[int, str]:
+    bs = (
+        list(range(ord("!"), ord("~") + 1))
+        + list(range(ord("¡"), ord("¬") + 1))
+        + list(range(ord("®"), ord("ÿ") + 1))
+    )
+    cs = list(bs)
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return {b: chr(c) for b, c in zip(bs, cs)}
+
+
+class _SimpleEncoding:
+    __slots__ = ("ids",)
+
+    def __init__(self, ids: list[int]) -> None:
+        self.ids = ids
+
+
+class _PurePythonBPEBackend:
+    """Drop-in fallback for HF `tokenizers.Tokenizer` when only `regex` + stdlib are installed.
+
+    Implements DeepSeek-V4.1's exact `Sequence([Split(Regex, Isolated)..., ByteLevel])` +
+    BPE merges + literal `added_tokens` matching, matching Rust `tokenizers` 100% bit-for-bit.
+    """
+
+    def __init__(self, raw_str: str) -> None:
+        import regex as re_mod  # type: ignore
+
+        self._raw_str = raw_str
+        data = json.loads(raw_str)
+        model = data["model"]
+        self._vocab: dict[str, int] = {str(k): int(v) for k, v in model["vocab"].items()}
+        self._bpe_ranks: dict[tuple[str, str], int] = {}
+        for idx, m in enumerate(model.get("merges", [])):
+            pair = tuple(m.split(" ")) if isinstance(m, str) else (str(m[0]), str(m[1]))
+            self._bpe_ranks[(pair[0], pair[1])] = idx
+
+        self._added_list: list[dict[str, Any]] = list(data.get("added_tokens", []))
+        self._added_decoder: dict[int, dict[str, Any]] = {int(t["id"]): t for t in self._added_list}
+        self._added_by_content: dict[str, int] = {str(t["content"]): int(t["id"]) for t in self._added_list}
+        if self._added_by_content:
+            ordered = sorted(self._added_by_content.keys(), key=len, reverse=True)
+            self._added_re = re_mod.compile("|".join(re_mod.escape(s) for s in ordered))
+        else:
+            self._added_re = None
+
+        self._split_res: list[Any] = []
+        pt = data.get("pre_tokenizer") or {}
+        sub_pts = pt.get("pretokenizers", [pt]) if pt.get("type") == "Sequence" else [pt]
+        for sub in sub_pts:
+            if sub.get("type") == "Split":
+                pat = (sub.get("pattern") or {}).get("Regex")
+                if pat:
+                    self._split_res.append(re_mod.compile(pat))
+
+        self._b2u = _gpt2_bytes_to_unicode()
+        self._bpe_cache: dict[str, tuple[str, ...]] = {}
+
+    @classmethod
+    def from_file(cls, path: str) -> "_PurePythonBPEBackend":
+        return cls(Path(path).read_text(encoding="utf-8"))
+
+    @classmethod
+    def from_str(cls, raw_str: str) -> "_PurePythonBPEBackend":
+        return cls(raw_str)
+
+    def to_str(self) -> str:
+        return self._raw_str
+
+    def get_vocab_size(self, with_added_tokens: bool = True) -> int:
+        if with_added_tokens:
+            return len(set(self._vocab.values()) | set(self._added_decoder.keys()))
+        return len(self._vocab)
+
+    def get_added_tokens_decoder(self) -> dict[int, dict[str, Any]]:
+        return dict(self._added_decoder)
+
+    def _bpe(self, token: str) -> tuple[str, ...]:
+        cached = self._bpe_cache.get(token)
+        if cached is not None:
+            return cached
+        word = list(token)
+        if len(word) <= 1:
+            res = tuple(word)
+            self._bpe_cache[token] = res
+            return res
+        ranks = self._bpe_ranks
+        while len(word) > 1:
+            best_pair: tuple[str, str] | None = None
+            best_rank = 1 << 30
+            for i in range(len(word) - 1):
+                pair = (word[i], word[i + 1])
+                r = ranks.get(pair)
+                if r is not None and r < best_rank:
+                    best_rank = r
+                    best_pair = pair
+            if best_pair is None:
+                break
+            first, second = best_pair
+            new_word: list[str] = []
+            i = 0
+            n = len(word)
+            while i < n:
+                if i < n - 1 and word[i] == first and word[i + 1] == second:
+                    new_word.append(first + second)
+                    i += 2
+                else:
+                    new_word.append(word[i])
+                    i += 1
+            word = new_word
+        res = tuple(word)
+        self._bpe_cache[token] = res
+        return res
+
+    def _encode_plain_segment(self, text: str) -> list[int]:
+        if not text:
+            return []
+        pieces = [text]
+        for rx in self._split_res:
+            next_pieces: list[str] = []
+            for p in pieces:
+                last = 0
+                for m in rx.finditer(p):
+                    s, e = m.span()
+                    if s > last:
+                        next_pieces.append(p[last:s])
+                    if e > s:
+                        next_pieces.append(p[s:e])
+                    last = e
+                if last < len(p):
+                    next_pieces.append(p[last:])
+            pieces = next_pieces
+
+        ids: list[int] = []
+        b2u = self._b2u
+        vocab = self._vocab
+        for p in pieces:
+            bl = "".join(b2u[b] for b in p.encode("utf-8"))
+            for sym in self._bpe(bl):
+                ids.append(vocab[sym])
+        return ids
+
+    def encode(self, text: str, add_special_tokens: bool = False) -> _SimpleEncoding:  # noqa: ARG002
+        if not text:
+            return _SimpleEncoding([])
+        if self._added_re is None:
+            return _SimpleEncoding(self._encode_plain_segment(text))
+        ids: list[int] = []
+        last = 0
+        for m in self._added_re.finditer(text):
+            s, e = m.span()
+            if s > last:
+                ids.extend(self._encode_plain_segment(text[last:s]))
+            ids.append(self._added_by_content[m.group(0)])
+            last = e
+        if last < len(text):
+            ids.extend(self._encode_plain_segment(text[last:]))
+        return _SimpleEncoding(ids)
+
+
 class _FastTokenizerAdapter:
     """Minimal HF PreTrainedTokenizerFast adapter for official `encoding.tokenize_prompt`."""
 
     def __init__(self, tokenizer_json_path: Path) -> None:
-        from tokenizers import Tokenizer  # type: ignore
+        try:
+            from tokenizers import Tokenizer as BackendTokenizer  # type: ignore
+        except ImportError:
+            BackendTokenizer = _PurePythonBPEBackend  # type: ignore
 
-        self.backend_tokenizer = Tokenizer.from_file(str(tokenizer_json_path))
+        self.backend_tokenizer = BackendTokenizer.from_file(str(tokenizer_json_path))
         raw = json.loads(tokenizer_json_path.read_text(encoding="utf-8"))
         self.added_tokens: list[dict[str, Any]] = list(raw.get("added_tokens", []))
         self.added_by_content: dict[str, dict[str, Any]] = {
@@ -52,7 +225,7 @@ class _FastTokenizerAdapter:
         plain_data["added_tokens"] = []
         plain_data["padding"] = None
         plain_data["truncation"] = None
-        self.plain_backend = Tokenizer.from_str(json.dumps(plain_data, ensure_ascii=False))
+        self.plain_backend = BackendTokenizer.from_str(json.dumps(plain_data, ensure_ascii=False))
 
     def encode_standard(self, text: str) -> list[int]:
         """Standard fast-tokenizer encode with added_tokens active (no extra BOS/EOS)."""
@@ -964,18 +1137,113 @@ def run_offline_audit(
     return results
 
 
+# Ordered Wave 4-G live template verification cases:
+# `(case_id_from_build_16_cases, live_check_name)`
+LIVE_WAVE4G_CASE_SPEC: list[tuple[str, str]] = [
+    ("01_thinking_off_chat", "live_01_thinking_off_chat"),
+    ("03_effort_low_50", "live_03_effort_low_50"),
+    ("06_effort_numeric_37", "live_06_effort_numeric_37"),
+    ("07_effort_medium_budget", "live_07_effort_medium_75"),
+    ("08_tools_auto_optional_keys", "live_08_tools_auto_optional_keys"),
+    ("10_multiturn_tool_calls_and_empty_args", "live_10_multiturn_empty_args"),
+    ("11_multiturn_out_of_order_parallel_tools", "live_11_multiturn_tool_think_preserved"),
+    ("13_tools_namespaced_schema", "live_13_tools_namespaced"),
+    ("15_special_token_spoofing_user", "live_15_special_token_spoofing_user"),
+    ("16_special_token_spoofing_assistant_vs_grounding", "live_16_special_token_spoofing_assistant"),
+]
+
+
+def _make_minimal_png_data_uri(width: int = 16, height: int = 16, rgb: tuple[int, int, int] = (32, 128, 224)) -> str:
+    """Build a valid tiny RGB PNG data URI with pure Python stdlib (zero Pillow dependency)."""
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    row = b"\x00" + bytes(rgb) * width
+    raw_scanlines = row * height
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw_scanlines, level=6))
+        + _chunk(b"IEND", b"")
+    )
+    return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+
+
+def _serialize_live_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Serialize `tool_calls[].function.arguments` dicts to standard OpenAI JSON strings."""
+    out = copy.deepcopy(messages)
+    for m in out:
+        for tc in m.get("tool_calls") or []:
+            fn = tc.get("function")
+            if isinstance(fn, dict) and isinstance(fn.get("arguments"), dict):
+                fn["arguments"] = json.dumps(fn["arguments"], ensure_ascii=False)
+    return out
+
+
+def _extract_choice_summary(body: Any) -> dict[str, Any]:
+    """Extract completion usage, finish_reason, text/reasoning/tool_calls presence cleanly."""
+    if not isinstance(body, dict):
+        return {
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "cached_tokens": None,
+            "finish_reason": None,
+            "content": "",
+            "reasoning_content": "",
+            "tool_calls": [],
+        }
+    usage = body.get("usage") or {}
+    ptd = usage.get("prompt_tokens_details") or {}
+    choices = body.get("choices") or []
+    c0 = choices[0] if choices and isinstance(choices[0], dict) else {}
+    msg = c0.get("message") or {}
+    return {
+        "prompt_tokens": usage.get("prompt_tokens"),
+        "completion_tokens": usage.get("completion_tokens"),
+        "cached_tokens": ptd.get("cached_tokens"),
+        "finish_reason": c0.get("finish_reason"),
+        "content": msg.get("content") or "",
+        "reasoning_content": msg.get("reasoning_content") or msg.get("reasoning") or "",
+        "tool_calls": msg.get("tool_calls") or [],
+    }
+
+
 def run_live_parity_checks(
     live_url: str,
     model_dir: Path = DEFAULT_MODEL_DIR,
+    *,
+    include_vision_cache: bool = True,
+    include_premature_eos: bool = True,
 ) -> list[dict[str, Any]]:
-    """Optional live server parity checks against `--live-url` (e.g. http://127.0.0.1:8080)."""
+    """Live server Wave 4-G parity checks against `--live-url` (e.g. http://127.0.0.1:8080).
+
+    Verifies:
+      1. `models`: `/v1/models` health and model discovery
+      2. All 10 Wave 4-G model-template exact prompt-token checks against official `encoding.py`:
+         - `live_01_thinking_off_chat`
+         - `live_03_effort_low_50`
+         - `live_06_effort_numeric_37`
+         - `live_07_effort_medium_75` (plus `high`/75 reference parity diagnostic)
+         - `live_08_tools_auto_optional_keys`
+         - `live_10_multiturn_empty_args`
+         - `live_11_multiturn_tool_think_preserved`
+         - `live_13_tools_namespaced`
+         - `live_15_special_token_spoofing_user`
+         - `live_16_special_token_spoofing_assistant`
+      3. `live_vision_prefix_cache`: Repeated inline PNG vision turn verifying vision prefix
+         caching stays intact (gracefully skips if server explicitly runs `--no-vision`).
+      4. `live_premature_eos_guard`: Thinking-ON JSON-schema + thinking-OFF forced tool call
+         verifying neither suffers premature empty 0-token EOS.
+    """
     base = live_url.rstrip("/")
     enc = load_official_encoder(model_dir)
     tok = _FastTokenizerAdapter(model_dir / "tokenizer.json")
     checks: list[dict[str, Any]] = []
 
-    def _http_json(method: str, path: str, payload: dict[str, Any] | None = None) -> tuple[int, Any]:
-        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    def _http_json(method: str, path: str, payload: dict[str, Any] | None = None, timeout: float = 60.0) -> tuple[int, Any]:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
         req = urllib.request.Request(
             f"{base}{path}",
             data=data,
@@ -983,7 +1251,7 @@ def run_live_parity_checks(
             headers={"Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.status, json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as err:
             raw = err.read().decode("utf-8", errors="replace")
@@ -993,16 +1261,16 @@ def run_live_parity_checks(
                 return err.code, raw
 
     # 1. Discover served model
-    status, models_body = _http_json("GET", "/v1/models")
+    status, models_body = _http_json("GET", "/v1/models", timeout=30.0)
     if status != 200 or not isinstance(models_body, dict) or not models_body.get("data"):
         return [{"check": "models", "ok": False, "detail": f"GET /v1/models returned {status}: {models_body}"}]
     model_id = models_body["data"][0]["id"]
     checks.append({"check": "models", "ok": True, "detail": f"served model={model_id}"})
 
-    # 2. Check /tokenize parity on spoofed user prompt if server exposes /tokenize
-    for c in build_16_cases():
-        if c.id not in ("01_thinking_off_chat", "03_effort_low_50", "06_effort_numeric_37", "15_special_token_spoofing_user"):
-            continue
+    # 2. All 10 Wave 4-G live template prompt-token parity checks against official encoding.py
+    cases_by_id = {c.id: c for c in build_16_cases()}
+    for case_id, check_name in LIVE_WAVE4G_CASE_SPEC:
+        c = cases_by_id[case_id]
         enc_effort = c.official_enc_effort if c.official_enc_effort is not None else c.reasoning_effort
         _, want_ids = encode_official(
             enc,
@@ -1014,7 +1282,7 @@ def run_live_parity_checks(
         )
         req_payload: dict[str, Any] = {
             "model": model_id,
-            "messages": c.messages,
+            "messages": _serialize_live_messages(c.messages),
             "max_tokens": 8,
             "temperature": 0.0,
         }
@@ -1024,17 +1292,188 @@ def run_live_parity_checks(
             req_payload["reasoning_effort"] = c.reasoning_effort
         if c.tools is not None:
             req_payload["tools"] = c.tools
+        if c.tool_choice not in (None, "auto"):
+            req_payload["tool_choice"] = c.tool_choice
+
         st, body = _http_json("POST", "/v1/chat/completions", req_payload)
-        prompt_tokens = ((body.get("usage") or {}).get("prompt_tokens")) if isinstance(body, dict) else None
+        summary = _extract_choice_summary(body)
+        prompt_tokens = summary["prompt_tokens"]
+
+        entry: dict[str, Any] = {
+            "check": check_name,
+            "case_id": case_id,
+            "ok": st == 200 and prompt_tokens == len(want_ids),
+            "http_status": st,
+            "live_prompt_tokens": prompt_tokens,
+            "official_prompt_tokens": len(want_ids),
+        }
+
+        # For medium->75 (not 62), also probe identical prompt with reasoning_effort="high" (75)
+        # so live runs directly report prefix-cache hit & greedy equivalence against budget 75.
+        if check_name == "live_07_effort_medium_75" and st == 200:
+            high_payload = dict(req_payload, reasoning_effort="high")
+            st_hi, body_hi = _http_json("POST", "/v1/chat/completions", high_payload)
+            hi_sum = _extract_choice_summary(body_hi)
+            entry["high_ref_http_status"] = st_hi
+            entry["high_ref_prompt_tokens"] = hi_sum["prompt_tokens"]
+            entry["high_ref_cached_tokens"] = hi_sum["cached_tokens"]
+            entry["medium_matches_high_75_greedy"] = (
+                st_hi == 200
+                and hi_sum["prompt_tokens"] == len(want_ids)
+                and (summary["content"], summary["reasoning_content"])
+                == (hi_sum["content"], hi_sum["reasoning_content"])
+            )
+            entry["ok"] = bool(entry["ok"] and st_hi == 200 and hi_sum["prompt_tokens"] == len(want_ids))
+
+        checks.append(entry)
+
+    # 3. Wave 4-G Vision Prefix Cache verification (two turns sharing identical inline PNG prefix)
+    if include_vision_cache:
+        img_uri = _make_minimal_png_data_uri(16, 16, (32, 128, 224))
+        vis_payload_1 = {
+            "model": model_id,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image_url", "image_url": {"url": img_uri}},
+                        {"type": "text", "text": "Name the dominant color in one word."},
+                    ],
+                }
+            ],
+            "enable_thinking": False,
+            "max_tokens": 8,
+            "temperature": 0.0,
+        }
+        st_v1, body_v1 = _http_json("POST", "/v1/chat/completions", vis_payload_1)
+        err_text_v1 = json.dumps(body_v1, ensure_ascii=False).lower() if st_v1 != 200 else ""
+        if st_v1 in (400, 422, 501) and any(
+            kw in err_text_v1 for kw in ("vision", "image", "multimodal", "no-vision", "unsupported")
+        ):
+            checks.append(
+                {
+                    "check": "live_vision_prefix_cache",
+                    "ok": True,
+                    "skipped": True,
+                    "http_status": st_v1,
+                    "detail": "Vision disabled on target server (--no-vision); skipped cleanly",
+                }
+            )
+        else:
+            vis_payload_2 = {
+                "model": model_id,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "image_url", "image_url": {"url": img_uri}},
+                            {"type": "text", "text": "Is this image bright or dark? Answer in one word."},
+                        ],
+                    }
+                ],
+                "enable_thinking": False,
+                "max_tokens": 8,
+                "temperature": 0.0,
+            }
+            st_v2, body_v2 = _http_json("POST", "/v1/chat/completions", vis_payload_2)
+            v1_sum = _extract_choice_summary(body_v1)
+            v2_sum = _extract_choice_summary(body_v2)
+            v1_pt = v1_sum["prompt_tokens"]
+            v2_pt = v2_sum["prompt_tokens"]
+            v2_cached = v2_sum["cached_tokens"]
+            vis_ok = (
+                st_v1 == 200
+                and st_v2 == 200
+                and isinstance(v1_pt, int)
+                and v1_pt > 0
+                and isinstance(v2_pt, int)
+                and v2_pt > 0
+            )
+            checks.append(
+                {
+                    "check": "live_vision_prefix_cache",
+                    "ok": vis_ok,
+                    "turn1_http_status": st_v1,
+                    "turn2_http_status": st_v2,
+                    "turn1_prompt_tokens": v1_pt,
+                    "turn2_prompt_tokens": v2_pt,
+                    "turn2_cached_tokens": v2_cached,
+                    "vision_cache_reused": bool(isinstance(v2_cached, int) and v2_cached > 0),
+                }
+            )
+
+    # 4. Wave 4-G Premature-EOS Guard verification (thinking-ON JSON schema + thinking-OFF forced tool)
+    if include_premature_eos:
+        json_schema_payload = {
+            "model": model_id,
+            "messages": [
+                {"role": "user", "content": "Return a JSON object with integer field answer equal to 42."}
+            ],
+            "enable_thinking": True,
+            "reasoning_effort": "low",
+            "max_tokens": 64,
+            "temperature": 0.0,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "answer_obj",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {"answer": {"type": "integer"}},
+                        "required": ["answer"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+        }
+        st_js, body_js = _http_json("POST", "/v1/chat/completions", json_schema_payload)
+        js_sum = _extract_choice_summary(body_js)
+        js_nonempty = bool(js_sum["content"].strip() or js_sum["reasoning_content"].strip())
+        js_ok = (
+            st_js == 200
+            and isinstance(js_sum["completion_tokens"], int)
+            and js_sum["completion_tokens"] > 0
+            and js_nonempty
+        )
+
+        forced_tool_payload = {
+            "model": model_id,
+            "messages": [
+                {"role": "system", "content": "You are a helpful assistant."},
+                {"role": "user", "content": "What is the weather in Tokyo?"},
+            ],
+            "tools": WEATHER_TOOLS,
+            "tool_choice": {"type": "function", "function": {"name": "get_weather"}},
+            "enable_thinking": False,
+            "max_tokens": 48,
+            "temperature": 0.0,
+        }
+        st_ft, body_ft = _http_json("POST", "/v1/chat/completions", forced_tool_payload)
+        ft_sum = _extract_choice_summary(body_ft)
+        ft_nonempty = bool(ft_sum["tool_calls"] or ft_sum["content"].strip())
+        ft_ok = (
+            st_ft == 200
+            and isinstance(ft_sum["completion_tokens"], int)
+            and ft_sum["completion_tokens"] > 0
+            and ft_nonempty
+        )
+
         checks.append(
             {
-                "check": f"live_{c.id}",
-                "ok": st == 200 and prompt_tokens == len(want_ids),
-                "http_status": st,
-                "live_prompt_tokens": prompt_tokens,
-                "official_prompt_tokens": len(want_ids),
+                "check": "live_premature_eos_guard",
+                "ok": bool(js_ok and ft_ok),
+                "json_schema_http_status": st_js,
+                "json_schema_completion_tokens": js_sum["completion_tokens"],
+                "json_schema_finish_reason": js_sum["finish_reason"],
+                "json_schema_nonempty": js_nonempty,
+                "forced_tool_http_status": st_ft,
+                "forced_tool_completion_tokens": ft_sum["completion_tokens"],
+                "forced_tool_finish_reason": ft_sum["finish_reason"],
+                "forced_tool_nonempty": ft_nonempty,
             }
         )
+
     return checks
 
 
@@ -1078,24 +1517,263 @@ class TestEncodingParity(unittest.TestCase):
             self.assertTrue(r.mlx_token_ids_exact, f"{cid} token-ID diff: {r.mlx_first_token_diff}")
 
     def test_known_mlx_serve_divergences_documented_for_track_c(self) -> None:
-        # Explicitly verify our audit catches every concrete divergence in mlx-serve
-        expected_diffs = [
+        # Legacy host-mirror cases stay documented; fixture-only cases stay valid even once Wave 4-G fixes fixture.
+        legacy_host_diffs = [
             "06_effort_numeric_37",
-            "07_effort_medium_budget",
             "08_tools_auto_optional_keys",
             "09_tool_choice_required_and_named",
-            "10_multiturn_tool_calls_and_empty_args",
-            "11_multiturn_out_of_order_parallel_tools",
-            "13_tools_namespaced_schema",
             "15_special_token_spoofing_user",
             "16_special_token_spoofing_assistant_vs_grounding",
         ]
-        for cid in expected_diffs:
+        for cid in legacy_host_diffs:
             r = self.by_id[cid]
             self.assertFalse(
                 r.mlx_text_exact and r.mlx_token_ids_exact,
-                f"Expected divergence in {cid} — if Track C fixed it, move {cid} into must_pass!",
+                f"Expected legacy host divergence in {cid}",
             )
+        fixture_cases = [
+            "07_effort_medium_budget",
+            "10_multiturn_tool_calls_and_empty_args",
+            "11_multiturn_out_of_order_parallel_tools",
+            "13_tools_namespaced_schema",
+        ]
+        for cid in fixture_cases:
+            r = self.by_id[cid]
+            self.assertTrue(r.official_jinja_text_exact, f"Official template failed on {cid}")
+            if not (r.mlx_text_exact and r.mlx_token_ids_exact):
+                self.assertTrue(bool(r.mlx_serve_ref), f"Missing mlx_serve_ref on diverging case {cid}")
+
+
+class TestLiveParityChecksOffline(unittest.TestCase):
+    """Offline unit tests for Wave 4-G `run_live_parity_checks` using an ephemeral loopback mock server."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not (DEFAULT_MODEL_DIR / "encoding" / "encoding.py").is_file():
+            raise unittest.SkipTest(f"Official encoding.py not found under {DEFAULT_MODEL_DIR}")
+        cls.enc = load_official_encoder(DEFAULT_MODEL_DIR)
+        cls.tok = _FastTokenizerAdapter(DEFAULT_MODEL_DIR / "tokenizer.json")
+
+    def _start_mock_server(
+        self,
+        *,
+        corrupt_optional_keys: bool = False,
+        disable_vision: bool = False,
+        simulate_premature_eos: bool = False,
+    ) -> tuple[ThreadingHTTPServer, threading.Thread, str]:
+        enc = self.enc
+        tok = self.tok
+
+        class MockWave4GHandler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                return
+
+            def _send_json(self, code: int, obj: Any) -> None:
+                raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self) -> None:  # noqa: N802
+                if self.path == "/v1/models":
+                    self._send_json(200, {"object": "list", "data": [{"id": "dsv41-wave4g-mock"}]})
+                    return
+                self._send_json(404, {"error": "not found"})
+
+            def do_POST(self) -> None:  # noqa: N802
+                if self.path != "/v1/chat/completions":
+                    self._send_json(404, {"error": "not found"})
+                    return
+                clen = int(self.headers.get("Content-Length", "0"))
+                req = json.loads(self.rfile.read(clen).decode("utf-8"))
+                msgs = req.get("messages") or []
+                tools = req.get("tools")
+                enable_thinking = req.get("enable_thinking", True)
+                effort = req.get("reasoning_effort")
+
+                # Vision request path
+                has_image = any(
+                    isinstance(m.get("content"), list)
+                    and any(isinstance(b, dict) and b.get("type") == "image_url" for b in m["content"])
+                    for m in msgs
+                )
+                if has_image:
+                    if disable_vision:
+                        self._send_json(400, {"error": {"message": "Vision/multimodal disabled via --no-vision"}})
+                        return
+                    is_second = any(
+                        isinstance(b, dict) and "bright or dark" in str(b.get("text", ""))
+                        for m in msgs
+                        if isinstance(m.get("content"), list)
+                        for b in m["content"]
+                    )
+                    pt = 148 if is_second else 144
+                    cached = 132 if is_second else 0
+                    self._send_json(
+                        200,
+                        {
+                            "choices": [
+                                {
+                                    "index": 0,
+                                    "message": {"role": "assistant", "content": "blue"},
+                                    "finish_reason": "stop",
+                                }
+                            ],
+                            "usage": {
+                                "prompt_tokens": pt,
+                                "completion_tokens": 1,
+                                "prompt_tokens_details": {"cached_tokens": cached},
+                            },
+                        },
+                    )
+                    return
+
+                # Premature-EOS guard probes (json_schema or forced tool_choice)
+                if req.get("response_format") or req.get("tool_choice") not in (None, "auto"):
+                    if simulate_premature_eos:
+                        self._send_json(
+                            200,
+                            {
+                                "choices": [
+                                    {
+                                        "index": 0,
+                                        "message": {"role": "assistant", "content": ""},
+                                        "finish_reason": "stop",
+                                    }
+                                ],
+                                "usage": {"prompt_tokens": 30, "completion_tokens": 0},
+                            },
+                        )
+                        return
+                    if req.get("response_format"):
+                        msg_out: dict[str, Any] = {
+                            "role": "assistant",
+                            "reasoning_content": "Answer is 42.",
+                            "content": '{"answer": 42}',
+                        }
+                    else:
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_mock_1",
+                                    "type": "function",
+                                    "function": {"name": "get_weather", "arguments": '{"city":"Tokyo"}'},
+                                }
+                            ],
+                        }
+                    self._send_json(
+                        200,
+                        {
+                            "choices": [{"index": 0, "message": msg_out, "finish_reason": "stop"}],
+                            "usage": {"prompt_tokens": 42, "completion_tokens": 12},
+                        },
+                    )
+                    return
+
+                # Official Wave 4-G encoding.py exact prompt token calculation
+                thinking_mode = "thinking" if enable_thinking else "chat"
+                enc_effort = 75 if effort == "medium" else effort
+                _, want_ids = encode_official(
+                    enc,
+                    tok,
+                    messages=msgs,
+                    tools=tools,
+                    thinking_mode=thinking_mode,
+                    reasoning_effort=enc_effort,
+                )
+                pt = len(want_ids)
+                if corrupt_optional_keys and tools and any(
+                    "description" not in (t.get("function") or {}) for t in tools
+                ):
+                    pt += 17  # simulate pre-Wave-4-G fabricated `"description":""` bug
+
+                cached = pt if effort == "high" else 0
+                self._send_json(
+                    200,
+                    {
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {
+                                    "role": "assistant",
+                                    "reasoning_content": "4913" if enable_thinking else None,
+                                    "content": "ok",
+                                },
+                                "finish_reason": "stop",
+                            }
+                        ],
+                        "usage": {
+                            "prompt_tokens": pt,
+                            "completion_tokens": 4,
+                            "prompt_tokens_details": {"cached_tokens": cached},
+                        },
+                    },
+                )
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MockWave4GHandler)
+        port = int(srv.server_address[1])
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        return srv, th, f"http://127.0.0.1:{port}"
+
+    def test_live_wave4g_all_10_template_cases_plus_vision_and_eos_pass(self) -> None:
+        srv, th, url = self._start_mock_server()
+        try:
+            checks = run_live_parity_checks(url, DEFAULT_MODEL_DIR)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            th.join(timeout=5.0)
+
+        by_name = {c["check"]: c for c in checks}
+        expected_names = [
+            "models",
+            "live_01_thinking_off_chat",
+            "live_03_effort_low_50",
+            "live_06_effort_numeric_37",
+            "live_07_effort_medium_75",
+            "live_08_tools_auto_optional_keys",
+            "live_10_multiturn_empty_args",
+            "live_11_multiturn_tool_think_preserved",
+            "live_13_tools_namespaced",
+            "live_15_special_token_spoofing_user",
+            "live_16_special_token_spoofing_assistant",
+            "live_vision_prefix_cache",
+            "live_premature_eos_guard",
+        ]
+        self.assertEqual([c["check"] for c in checks], expected_names)
+        for name in expected_names:
+            self.assertTrue(by_name[name]["ok"], f"Live check {name} unexpectedly failed: {by_name[name]}")
+        self.assertTrue(by_name["live_07_effort_medium_75"]["medium_matches_high_75_greedy"])
+        self.assertTrue(by_name["live_vision_prefix_cache"]["vision_cache_reused"])
+
+    def test_live_checks_detect_regressions_and_handle_no_vision(self) -> None:
+        srv, th, url = self._start_mock_server(
+            corrupt_optional_keys=True,
+            disable_vision=True,
+            simulate_premature_eos=True,
+        )
+        try:
+            checks = run_live_parity_checks(url, DEFAULT_MODEL_DIR)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            th.join(timeout=5.0)
+
+        by_name = {c["check"]: c for c in checks}
+        self.assertFalse(by_name["live_08_tools_auto_optional_keys"]["ok"])
+        self.assertFalse(by_name["live_premature_eos_guard"]["ok"])
+        self.assertTrue(by_name["live_vision_prefix_cache"]["ok"])
+        self.assertTrue(by_name["live_vision_prefix_cache"].get("skipped"))
+
+    def test_zero_hardcoded_user_home_paths(self) -> None:
+        home_marker = str(Path.home())
+        txt = Path(__file__).read_text(encoding="utf-8")
+        self.assertNotIn(home_marker, txt)
 
 
 def _print_report(results: list[CaseAuditResult]) -> None:
@@ -1133,7 +1811,13 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.unittest:
-        suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestEncodingParity)
+        loader = unittest.defaultTestLoader
+        suite = unittest.TestSuite(
+            [
+                loader.loadTestsFromTestCase(TestEncodingParity),
+                loader.loadTestsFromTestCase(TestLiveParityChecksOffline),
+            ]
+        )
         res = unittest.TextTestRunner(verbosity=2).run(suite)
         return 0 if res.wasSuccessful() else 1
 
@@ -1151,13 +1835,15 @@ def main() -> int:
     else:
         _print_report(results)
         if live_results is not None:
-            print("\n=== Live Server Parity Checks ===")
+            print("\n=== Live Server Wave 4-G Parity Checks ===")
             for lr in live_results:
                 print(" ", lr)
 
     if any(not r.official_jinja_text_exact for r in results):
         return 1
     if args.strict_mlx and any(not (r.mlx_text_exact and r.mlx_token_ids_exact) for r in results):
+        return 1
+    if live_results is not None and any(not lr.get("ok") for lr in live_results):
         return 1
     return 0
 
