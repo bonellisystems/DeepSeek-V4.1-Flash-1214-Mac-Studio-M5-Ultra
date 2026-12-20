@@ -1145,6 +1145,7 @@ LIVE_WAVE4G_CASE_SPEC: list[tuple[str, str]] = [
     ("06_effort_numeric_37", "live_06_effort_numeric_37"),
     ("07_effort_medium_budget", "live_07_effort_medium_75"),
     ("08_tools_auto_optional_keys", "live_08_tools_auto_optional_keys"),
+    ("09_tool_choice_required_and_named", "live_09_tool_choice_required_and_named"),
     ("10_multiturn_tool_calls_and_empty_args", "live_10_multiturn_empty_args"),
     ("11_multiturn_out_of_order_parallel_tools", "live_11_multiturn_tool_think_preserved"),
     ("13_tools_namespaced_schema", "live_13_tools_namespaced"),
@@ -1216,24 +1217,27 @@ def run_live_parity_checks(
     *,
     include_vision_cache: bool = True,
     include_premature_eos: bool = True,
+    vision_turn2_mode: str = "multiturn",
 ) -> list[dict[str, Any]]:
     """Live server Wave 4-G parity checks against `--live-url` (e.g. http://127.0.0.1:8080).
 
     Verifies:
       1. `models`: `/v1/models` health and model discovery
-      2. All 10 Wave 4-G model-template exact prompt-token checks against official `encoding.py`:
+      2. All 11 Wave 4-G model-template exact prompt-token checks against official `encoding.py`:
          - `live_01_thinking_off_chat`
          - `live_03_effort_low_50`
          - `live_06_effort_numeric_37`
          - `live_07_effort_medium_75` (plus `high`/75 reference parity diagnostic)
          - `live_08_tools_auto_optional_keys`
+         - `live_09_tool_choice_required_and_named` (exact 301 == 301 official encoding.py count)
          - `live_10_multiturn_empty_args`
          - `live_11_multiturn_tool_think_preserved`
          - `live_13_tools_namespaced`
          - `live_15_special_token_spoofing_user`
          - `live_16_special_token_spoofing_assistant`
-      3. `live_vision_prefix_cache`: Repeated inline PNG vision turn verifying vision prefix
-         caching stays intact (gracefully skips if server explicitly runs `--no-vision`).
+      3. `live_vision_prefix_cache`: Turn 2 multi-turn follow-up `[user(image+q1), assistant(ans1), user(q2)]`
+         (or `vision_turn2_mode="suffix"` for same image + same prefix + different question suffix)
+         verifying vision prefix caching cleanly (skips gracefully on `--no-vision`).
       4. `live_premature_eos_guard`: Thinking-ON JSON-schema + thinking-OFF forced tool call
          verifying neither suffers premature empty 0-token EOS.
     """
@@ -1267,7 +1271,7 @@ def run_live_parity_checks(
     model_id = models_body["data"][0]["id"]
     checks.append({"check": "models", "ok": True, "detail": f"served model={model_id}"})
 
-    # 2. All 10 Wave 4-G live template prompt-token parity checks against official encoding.py
+    # 2. All 11 Wave 4-G live template prompt-token parity checks against official encoding.py
     cases_by_id = {c.id: c for c in build_16_cases()}
     for case_id, check_name in LIVE_WAVE4G_CASE_SPEC:
         c = cases_by_id[case_id]
@@ -1360,23 +1364,44 @@ def run_live_parity_checks(
                 }
             )
         else:
-            vis_payload_2 = {
-                "model": model_id,
-                "messages": [
+            v1_sum = _extract_choice_summary(body_v1)
+            ans1 = v1_sum["content"] or "blue"
+            if vision_turn2_mode == "multiturn":
+                # Genuine multi-turn follow-up sharing the exact Turn 1 image+question prefix
+                # (matches HotPrefixCache whole-entry rule for media-bearing module entries).
+                turn2_messages: list[dict[str, Any]] = [
+                    vis_payload_1["messages"][0],
+                    {"role": "assistant", "content": ans1},
+                    {"role": "user", "content": "Is this image bright or dark? Answer in one word."},
+                ]
+            elif vision_turn2_mode == "suffix":
+                # Same image + exact Turn 1 text prefix + appended question suffix.
+                turn2_messages = [
                     {
                         "role": "user",
                         "content": [
                             {"type": "image_url", "image_url": {"url": img_uri}},
-                            {"type": "text", "text": "Is this image bright or dark? Answer in one word."},
+                            {
+                                "type": "text",
+                                "text": (
+                                    "Name the dominant color in one word. "
+                                    "Is this image bright or dark? Answer in one word."
+                                ),
+                            },
                         ],
                     }
-                ],
+                ]
+            else:
+                raise ValueError(f"Unsupported vision_turn2_mode: {vision_turn2_mode!r}")
+
+            vis_payload_2 = {
+                "model": model_id,
+                "messages": turn2_messages,
                 "enable_thinking": False,
                 "max_tokens": 8,
                 "temperature": 0.0,
             }
             st_v2, body_v2 = _http_json("POST", "/v1/chat/completions", vis_payload_2)
-            v1_sum = _extract_choice_summary(body_v1)
             v2_sum = _extract_choice_summary(body_v2)
             v1_pt = v1_sum["prompt_tokens"]
             v2_pt = v2_sum["prompt_tokens"]
@@ -1393,6 +1418,7 @@ def run_live_parity_checks(
                 {
                     "check": "live_vision_prefix_cache",
                     "ok": vis_ok,
+                    "turn2_mode": vision_turn2_mode,
                     "turn1_http_status": st_v1,
                     "turn2_http_status": st_v2,
                     "turn1_prompt_tokens": v1_pt,
@@ -1558,8 +1584,10 @@ class TestLiveParityChecksOffline(unittest.TestCase):
         self,
         *,
         corrupt_optional_keys: bool = False,
+        corrupt_tool_choice_tci: bool = False,
         disable_vision: bool = False,
         simulate_premature_eos: bool = False,
+        vision_module_whole_match_only: bool = True,
     ) -> tuple[ThreadingHTTPServer, threading.Thread, str]:
         enc = self.enc
         tok = self.tok
@@ -1603,14 +1631,25 @@ class TestLiveParityChecksOffline(unittest.TestCase):
                     if disable_vision:
                         self._send_json(400, {"error": {"message": "Vision/multimodal disabled via --no-vision"}})
                         return
-                    is_second = any(
-                        isinstance(b, dict) and "bright or dark" in str(b.get("text", ""))
-                        for m in msgs
-                        if isinstance(m.get("content"), list)
-                        for b in m["content"]
+                    is_multiturn = len(msgs) >= 3 and msgs[1].get("role") == "assistant"
+                    is_suffix = (
+                        len(msgs) == 1
+                        and any(
+                            isinstance(b, dict) and "bright or dark" in str(b.get("text", ""))
+                            for b in msgs[0].get("content", [])
+                        )
                     )
-                    pt = 148 if is_second else 144
-                    cached = 132 if is_second else 0
+                    if is_multiturn:
+                        pt = 162
+                        cached = 145
+                    elif is_suffix:
+                        pt = 156
+                        # Mirror HotPrefixCache: media-bearing module entries require whole-prefix
+                        # match (multi-turn); single-turn suffix edits cut to 0 unless non-module.
+                        cached = 0 if vision_module_whole_match_only else 140
+                    else:
+                        pt = 144
+                        cached = 0
                     self._send_json(
                         200,
                         {
@@ -1630,8 +1669,11 @@ class TestLiveParityChecksOffline(unittest.TestCase):
                     )
                     return
 
-                # Premature-EOS guard probes (json_schema or forced tool_choice)
-                if req.get("response_format") or req.get("tool_choice") not in (None, "auto"):
+                # Premature-EOS guard probes (json_schema or forced tool_choice with max_tokens >= 32;
+                # live_09 prompt-token parity probe uses max_tokens=8 and flows through encoding.py below)
+                if req.get("response_format") or (
+                    req.get("tool_choice") not in (None, "auto") and int(req.get("max_tokens", 0)) >= 32
+                ):
                     if simulate_premature_eos:
                         self._send_json(
                             200,
@@ -1690,6 +1732,8 @@ class TestLiveParityChecksOffline(unittest.TestCase):
                     "description" not in (t.get("function") or {}) for t in tools
                 ):
                     pt += 17  # simulate pre-Wave-4-G fabricated `"description":""` bug
+                if corrupt_tool_choice_tci and req.get("tool_choice") not in (None, "auto"):
+                    pt += 16  # simulate legacy system instruction inflating 301 -> 317
 
                 cached = pt if effort == "high" else 0
                 self._send_json(
@@ -1720,10 +1764,13 @@ class TestLiveParityChecksOffline(unittest.TestCase):
         th.start()
         return srv, th, f"http://127.0.0.1:{port}"
 
-    def test_live_wave4g_all_10_template_cases_plus_vision_and_eos_pass(self) -> None:
+    def test_live_wave4g_all_11_template_cases_plus_vision_and_eos_pass(self) -> None:
         srv, th, url = self._start_mock_server()
         try:
             checks = run_live_parity_checks(url, DEFAULT_MODEL_DIR)
+            checks_suffix_mod = run_live_parity_checks(
+                url, DEFAULT_MODEL_DIR, include_premature_eos=False, vision_turn2_mode="suffix"
+            )
         finally:
             srv.shutdown()
             srv.server_close()
@@ -1737,6 +1784,7 @@ class TestLiveParityChecksOffline(unittest.TestCase):
             "live_06_effort_numeric_37",
             "live_07_effort_medium_75",
             "live_08_tools_auto_optional_keys",
+            "live_09_tool_choice_required_and_named",
             "live_10_multiturn_empty_args",
             "live_11_multiturn_tool_think_preserved",
             "live_13_tools_namespaced",
@@ -1748,12 +1796,43 @@ class TestLiveParityChecksOffline(unittest.TestCase):
         self.assertEqual([c["check"] for c in checks], expected_names)
         for name in expected_names:
             self.assertTrue(by_name[name]["ok"], f"Live check {name} unexpectedly failed: {by_name[name]}")
+        self.assertEqual(by_name["live_09_tool_choice_required_and_named"]["live_prompt_tokens"], 301)
+        self.assertEqual(by_name["live_09_tool_choice_required_and_named"]["official_prompt_tokens"], 301)
         self.assertTrue(by_name["live_07_effort_medium_75"]["medium_matches_high_75_greedy"])
-        self.assertTrue(by_name["live_vision_prefix_cache"]["vision_cache_reused"])
+        vis_mt = by_name["live_vision_prefix_cache"]
+        self.assertEqual(vis_mt["turn2_mode"], "multiturn")
+        self.assertEqual(vis_mt["turn2_http_status"], 200)
+        self.assertGreater(vis_mt["turn2_cached_tokens"], 0)
+        self.assertTrue(vis_mt["vision_cache_reused"])
+
+        # Suffix mode under media-bearing module cache (cut=0): still HTTP 200, cached_tokens=0 reported cleanly
+        vis_suf = {c["check"]: c for c in checks_suffix_mod}["live_vision_prefix_cache"]
+        self.assertTrue(vis_suf["ok"])
+        self.assertEqual(vis_suf["turn2_mode"], "suffix")
+        self.assertEqual(vis_suf["turn2_http_status"], 200)
+        self.assertEqual(vis_suf["turn2_cached_tokens"], 0)
+        self.assertFalse(vis_suf["vision_cache_reused"])
+
+        # Suffix mode under non-module prefix cache hits cached_tokens > 0 as well
+        srv2, th2, url2 = self._start_mock_server(vision_module_whole_match_only=False)
+        try:
+            checks_suffix_hit = run_live_parity_checks(
+                url2, DEFAULT_MODEL_DIR, include_premature_eos=False, vision_turn2_mode="suffix"
+            )
+        finally:
+            srv2.shutdown()
+            srv2.server_close()
+            th2.join(timeout=5.0)
+        vis_suf_hit = {c["check"]: c for c in checks_suffix_hit}["live_vision_prefix_cache"]
+        self.assertTrue(vis_suf_hit["ok"])
+        self.assertEqual(vis_suf_hit["turn2_http_status"], 200)
+        self.assertGreater(vis_suf_hit["turn2_cached_tokens"], 0)
+        self.assertTrue(vis_suf_hit["vision_cache_reused"])
 
     def test_live_checks_detect_regressions_and_handle_no_vision(self) -> None:
         srv, th, url = self._start_mock_server(
             corrupt_optional_keys=True,
+            corrupt_tool_choice_tci=True,
             disable_vision=True,
             simulate_premature_eos=True,
         )
@@ -1766,6 +1845,7 @@ class TestLiveParityChecksOffline(unittest.TestCase):
 
         by_name = {c["check"]: c for c in checks}
         self.assertFalse(by_name["live_08_tools_auto_optional_keys"]["ok"])
+        self.assertFalse(by_name["live_09_tool_choice_required_and_named"]["ok"])
         self.assertFalse(by_name["live_premature_eos_guard"]["ok"])
         self.assertTrue(by_name["live_vision_prefix_cache"]["ok"])
         self.assertTrue(by_name["live_vision_prefix_cache"].get("skipped"))

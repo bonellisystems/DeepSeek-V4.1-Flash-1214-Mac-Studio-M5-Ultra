@@ -22,6 +22,7 @@ import time
 import unittest
 from pathlib import Path
 from typing import Any, Callable
+from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BENCH_DIR = REPO_ROOT / "bench"
@@ -31,6 +32,7 @@ if str(BENCH_DIR) not in sys.path:
 from adaptive_iq_proxy import (  # noqa: E402
     AdaptiveIQProxy,
     BELIEF_SCAFFOLD_PROMPT,
+    BranchResult,
     ProxyConfig,
     RollingNgramRepetitionGuard,
     SEARCHEVO_ANTI_THRASH_DIRECTIVE,
@@ -41,6 +43,8 @@ from adaptive_iq_proxy import (  # noqa: E402
     canonical_answer_key,
     eval_local_calc,
     extract_last_boxed,
+    trim_looped_tail,
+    verify_branch,
 )
 
 
@@ -249,6 +253,14 @@ class TestAdaptiveComponents(unittest.TestCase):
         ok2, val2, _ = eval_local_calc("(x**2 - 1)/(x - 1)")
         self.assertTrue(ok2, val2)
         self.assertEqual(val2.replace(" ", ""), "x+1")
+
+    def test_trim_looped_tail(self) -> None:
+        phrase = " ".join(f"tok{i}" for i in range(16))
+        looped = f"Start reasoning cleanly. {phrase} {phrase} {phrase}"
+        ng = tuple(f"tok{i}" for i in range(16))
+        trimmed = trim_looped_tail(looped, ng)
+        self.assertEqual(trimmed, f"Start reasoning cleanly. {phrase}")
+        self.assertEqual(trimmed.count("tok0"), 1)
 
 
 # ---------------------------------------------------------------------------
@@ -697,6 +709,249 @@ class TestAdaptiveIQProxyE2E(unittest.IsolatedAsyncioTestCase):
             self.assertIn("TAIL_DATA", tool_c1)
             self.assertIn("SearchEvo L4 trimmed", tool_c1)
             self.assertLess(len(tool_c1), 8500)
+        finally:
+            await proxy.stop()
+            await up.stop()
+
+    async def test_adaptive_mode_confident_suffix_single_call(self) -> None:
+        def handler(req: dict[str, Any], seq: int) -> list[dict[str, Any]]:
+            steps = _make_tok_steps(["Step 1: ", "6 * 7 = ", "42. ", "Verified."], -0.02, field="reasoning_content", finish=False)
+            steps += _make_tok_steps([r"\boxed{42}"], -0.02, field="content")
+            return steps
+
+        up = MockOpenAIUpstream(handler)
+        up_port = await up.start()
+        # Proxy defaults to passthrough; `<model>-adaptive` suffix must activate adaptive & strip suffix!
+        proxy = AdaptiveIQProxy(
+            ProxyConfig(
+                upstream=f"http://127.0.0.1:{up_port}",
+                port=0,
+                mode="passthrough",
+                branches=3,
+                conf_threshold=0.55,
+                min_window_tokens=3,
+            )
+        )
+        p_port = await proxy.start()
+        try:
+            st, hdrs, raw = await _http_call(
+                p_port,
+                "POST",
+                "/v1/chat/completions",
+                {"model": "mock-dsv41-adaptive", "messages": [{"role": "user", "content": "6*7?"}]},
+            )
+            self.assertEqual(st, 200)
+            self.assertEqual(hdrs.get("x-adaptive-mode-applied"), "adaptive")
+            resp = json.loads(raw)
+            self.assertEqual(len(up.requests), 1, "Confident -adaptive request must make exactly 1 upstream call")
+            self.assertEqual(up.requests[0]["model"], "mock-dsv41")
+            self.assertTrue(up.requests[0].get("logprobs"))
+            meta = resp["adaptive_meta"]
+            self.assertEqual(meta["mode"], "adaptive")
+            self.assertFalse(meta["forked"])
+            self.assertEqual(meta["upstream_calls"], 1)
+            self.assertEqual(meta["fork_prefix_chars"], 0)
+            self.assertTrue(meta["model_suffix_stripped"])
+            self.assertIn(r"\boxed{42}", resp["choices"][0]["message"]["content"])
+        finally:
+            await proxy.stop()
+            await up.stop()
+
+    async def test_adaptive_mode_midstream_kv_fork_and_loop_trim(self) -> None:
+        # Part 1: Low-confidence drop mid-stream inside reasoning_content forks with continue_final_message=True
+        def low_conf_handler(req: dict[str, Any], seq: int) -> list[dict[str, Any]]:
+            if seq == 1:
+                steps = _make_tok_steps(["Check ", "step 1: ", "hmm "], -0.05, field="reasoning_content", finish=False)
+                steps += _make_tok_steps(["maybe ", "unsure ", "guess "], -2.2, field="reasoning_content", finish=False)
+                steps += _make_tok_steps(["tail_must_not_be_reached "], -2.2, field="reasoning_content", delay=0.05, finish=False)
+                steps += _make_tok_steps([r"\boxed{13}"], -2.2, field="content", delay=0.05)
+                return steps
+            if seq == 2:
+                # Sibling 1: low confidence -> pruned online
+                return _make_tok_steps(["bad "] * 12 + [r"\boxed{999}"], -2.6, field="reasoning_content", delay=0.01)
+            # Siblings 2 & 3: high confidence continuation reaching \boxed{42}
+            steps = _make_tok_steps(["Actually 6*7=42."], -0.03, field="reasoning_content", delay=0.005, finish=False)
+            steps += _make_tok_steps([r"Answer: \boxed{42}"], -0.03, field="content")
+            return steps
+
+        up = MockOpenAIUpstream(low_conf_handler)
+        up_port = await up.start()
+        proxy = AdaptiveIQProxy(
+            ProxyConfig(
+                upstream=f"http://127.0.0.1:{up_port}",
+                port=0,
+                mode="passthrough",
+                branches=3,
+                conf_threshold=0.55,
+                prune_threshold=0.45,
+                window=3,
+                min_window_tokens=3,
+            )
+        )
+        p_port = await proxy.start()
+        try:
+            st, hdrs, raw = await _http_call(
+                p_port,
+                "POST",
+                "/v1/chat/completions",
+                {"model": "mock-dsv41-adaptive", "messages": [{"role": "user", "content": "Hard problem"}]},
+            )
+            self.assertEqual(st, 200)
+            self.assertEqual(hdrs.get("x-adaptive-mode-applied"), "adaptive")
+            resp = json.loads(raw)
+            meta = resp["adaptive_meta"]
+            self.assertEqual(meta["mode"], "adaptive")
+            self.assertTrue(meta["forked"])
+            self.assertEqual(meta["fork_reason"], "low_conf")
+            self.assertEqual(meta["upstream_calls"], 4)
+            self.assertEqual(len(up.requests), 4)
+            self.assertGreater(meta["fork_prefix_chars"], 0)
+            # With window=3, after [-0.05, -0.05, -0.05, -2.2, -2.2], C_group drops to ~0.391 < 0.55
+            expected_prefix = "Check step 1: hmm maybe unsure "
+            self.assertEqual(meta["fork_prefix_chars"], len(expected_prefix))
+            self.assertEqual(meta["winning_key"], "BOXED:42")
+            self.assertGreaterEqual(meta["branches_pruned_online"], 1)
+
+            for sib_req in up.requests[1:]:
+                self.assertEqual(sib_req["model"], "mock-dsv41")
+                self.assertTrue(sib_req.get("continue_final_message"))
+                self.assertIs(sib_req.get("add_generation_prompt"), False)
+                self.assertEqual(sib_req["messages"][:-1], up.requests[0]["messages"])
+                last_msg = sib_req["messages"][-1]
+                self.assertEqual(last_msg["role"], "assistant")
+                self.assertEqual(last_msg["content"], "")
+                self.assertEqual(last_msg["reasoning_content"], expected_prefix)
+
+            # Forked reasoning prefix must be re-attached onto final reasoning_content
+            final_rc = resp["choices"][0]["message"]["reasoning_content"]
+            self.assertTrue(final_rc.startswith(expected_prefix), repr(final_rc))
+            self.assertIn("Actually 6*7=42.", final_rc)
+            self.assertIn(r"\boxed{42}", resp["choices"][0]["message"]["content"])
+        finally:
+            await proxy.stop()
+            await up.stop()
+
+        # Part 2: 16-gram loop mid-stream trims looped tail before assistant-prefill fork
+        loop_phrase = " ".join(f"lp{i}" for i in range(16)) + " "
+
+        def loop_handler(req: dict[str, Any], seq: int) -> list[dict[str, Any]]:
+            if seq == 1:
+                steps = _make_tok_steps(["Prelude. "], -0.02, field="reasoning_content", finish=False)
+                steps += _make_tok_steps([loop_phrase, loop_phrase, loop_phrase, loop_phrase], -0.02, field="reasoning_content", finish=False)
+                steps += _make_tok_steps([r"\boxed{1}"], -0.02, field="content")
+                return steps
+            steps = _make_tok_steps(["Escaped loop."], -0.02, field="reasoning_content", finish=False)
+            steps += _make_tok_steps([r"\boxed{7}"], -0.02, field="content")
+            return steps
+
+        up2 = MockOpenAIUpstream(loop_handler)
+        up2_port = await up2.start()
+        proxy2 = AdaptiveIQProxy(
+            ProxyConfig(
+                upstream=f"http://127.0.0.1:{up2_port}",
+                port=0,
+                mode="adaptive",
+                branches=3,
+                conf_threshold=0.55,
+                min_window_tokens=3,
+                ngram=16,
+                loop_repeats=3,
+            )
+        )
+        p2_port = await proxy2.start()
+        try:
+            st, _, raw = await _http_call(
+                p2_port,
+                "POST",
+                "/v1/chat/completions",
+                {"model": "mock-dsv41", "messages": [{"role": "user", "content": "Looping prompt"}]},
+            )
+            self.assertEqual(st, 200)
+            resp2 = json.loads(raw)
+            meta2 = resp2["adaptive_meta"]
+            self.assertTrue(meta2["forked"])
+            self.assertEqual(meta2["fork_reason"], "loop")
+            self.assertGreater(meta2["fork_trimmed_chars"], 0)
+            prefill_rc = up2.requests[1]["messages"][-1]["reasoning_content"]
+            self.assertEqual(prefill_rc.count("lp0"), 1)
+            self.assertTrue(up2.requests[1]["continue_final_message"])
+            self.assertIs(up2.requests[1]["add_generation_prompt"], False)
+            self.assertEqual(meta2["winning_key"], "BOXED:7")
+        finally:
+            await proxy2.stop()
+            await up2.stop()
+
+    async def test_race_verify_html_js_threejs_verifier_and_missing_node_skip(self) -> None:
+        valid_threejs_html = (
+            "<!DOCTYPE html><html><body><canvas id='c'></canvas>"
+            "<script src='https://cdn.example.invalid/three.min.js'></script>"
+            "<script type='x-shader/x-vertex'>void main() { gl_Position = vec4(1.0); }</script>"
+            "<script type='module'>\n"
+            "import * as THREE from 'three';\n"
+            "const scene = new THREE.Scene();\n"
+            "const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 1000);\n"
+            "const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c') });\n"
+            "console.log(scene, camera, renderer);\n"
+            "</script></body></html>"
+        )
+        broken_html = (
+            "<!DOCTYPE html><html><body>"
+            "<script>const scene = new THREE.Scene(;</script>"
+            "</body></html>"
+        )
+
+        # Direct verifier checks
+        ok_good, detail_good = await verify_branch(BranchResult(branch_id=0, content=valid_threejs_html), {})
+        self.assertTrue(ok_good, detail_good)
+        self.assertIn("node --check verified", detail_good)
+
+        ok_bad, detail_bad = await verify_branch(BranchResult(branch_id=1, content=broken_html), {})
+        self.assertFalse(ok_bad)
+        self.assertIn("js syntax error", detail_bad)
+
+        ok_fence_bad, detail_fence_bad = await verify_branch(
+            BranchResult(branch_id=2, content="```javascript\nfunction boom( { return 1;\n```"), {}
+        )
+        self.assertFalse(ok_fence_bad)
+        self.assertIn("js syntax error", detail_fence_bad)
+
+        ok_fence_good, detail_fence_good = await verify_branch(
+            BranchResult(branch_id=3, content="```js\nconst geom = new THREE.BoxGeometry(1, 1, 1);\n```"), {}
+        )
+        self.assertTrue(ok_fence_good, detail_fence_good)
+        self.assertIn("node --check verified", detail_fence_good)
+
+        # Graceful skip when `node` is unavailable
+        with patch("adaptive_iq_proxy._find_node_binary", return_value=None):
+            ok_skip, detail_skip = await verify_branch(BranchResult(branch_id=4, content=broken_html), {})
+            self.assertTrue(ok_skip)
+            self.assertIn("skipped", detail_skip)
+
+        # End-to-end race-verify picks valid Three.js HTML and cancels slow sibling
+        def handler(req: dict[str, Any], seq: int) -> list[dict[str, Any]]:
+            if seq == 1:
+                return _make_tok_steps([broken_html], -0.05, delay=0.005)
+            if seq == 2:
+                return _make_tok_steps([valid_threejs_html], -0.05, delay=0.03)
+            return _make_tok_steps(["slow "] * 30, -0.05, delay=0.10)
+
+        up = MockOpenAIUpstream(handler)
+        up_port = await up.start()
+        proxy = AdaptiveIQProxy(ProxyConfig(upstream=f"http://127.0.0.1:{up_port}", port=0, mode="race-verify", branches=3))
+        p_port = await proxy.start()
+        try:
+            st, _, raw = await _http_call(
+                p_port,
+                "POST",
+                "/v1/chat/completions",
+                {"model": "mock-dsv41", "messages": [{"role": "user", "content": "Create a Three.js cube page."}]},
+            )
+            self.assertEqual(st, 200)
+            resp = json.loads(raw)
+            self.assertTrue(resp["adaptive_meta"]["verified"])
+            self.assertIn("node --check verified", resp["adaptive_meta"]["verify_detail"])
+            self.assertEqual(resp["adaptive_meta"]["branches_cancelled"], 1)
+            self.assertIn("THREE.WebGLRenderer", resp["choices"][0]["message"]["content"])
         finally:
             await proxy.stop()
             await up.stop()

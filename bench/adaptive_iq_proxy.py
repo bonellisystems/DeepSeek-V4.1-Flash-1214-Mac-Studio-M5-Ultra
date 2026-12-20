@@ -12,7 +12,8 @@ Endpoints:
   GET  /v1/models            -> proxied from upstream
   POST /v1/chat/completions  -> opt-in adaptive test-time intelligence modes
 
-Modes (selectable via `--mode`, HTTP header `X-Adaptive-Mode`, or body `extra_body.adaptive_mode`):
+Modes (selectable via `--mode`, HTTP header `X-Adaptive-Mode`, body `extra_body.adaptive_mode`,
+or OpenAI model suffix `<model>-adaptive`):
   1. `passthrough`     - Transparent zero-overhead OpenAI forwarder.
   2. `deepconf`        - DeepConf confidence-gated shared-prefix parallel branching + online pruning:
                          Starts with pure C=1 streaming + `logprobs=True`. Tracks sliding-window
@@ -23,16 +24,26 @@ Modes (selectable via `--mode`, HTTP header `X-Adaptive-Mode`, or body `extra_bo
                          parallel upstream branches, cancel low-confidence/looping sibling streams
                          online (closing upstream sockets immediately), and aggregate surviving
                          answers via confidence-weighted majority vote.
-  3. `race-verify`     - Race-to-First-Verified + local CPU Python/SymPy/JSON/AST micro-sandbox:
+  3. `adaptive`        - True mid-stream KV-forking DeepConf (`<model>-adaptive` strips suffix):
+                         Starts with 1 solo streaming call (`logprobs=True`). If confidence stays
+                         `>= --conf-threshold` and no 16-gram loop triggers inside reasoning, returns
+                         immediately with 1 upstream call (`1.00x` cost). On low-confidence drop or
+                         loop detection mid-stream inside `<think>` (or `reasoning_content`), closes
+                         the solo stream immediately, captures the exact `reasoning_content` prefix
+                         (trimming any looped tail if loop-triggered), and forks K parallel sibling
+                         branches at that exact prefix via assistant-prefill (`continue_final_message=True`,
+                         `add_generation_prompt=False`) for warm prefix-cache reuse, then re-attaches
+                         the prefix, applies online sibling pruning, and runs `weighted_majority_vote`.
+  4. `race-verify`     - Race-to-First-Verified + local CPU Python/JS/HTML/SymPy/JSON/AST micro-sandbox:
                          Launches K shared-prefix parallel branches concurrently; as each completes,
                          runs an isolated subprocess verifier (Python AST + embedded tests/doctests,
-                         JSON Schema / tool-call schema validation, or SymPy boxed math sanity).
-                         First branch passing verification returns immediately and cancels all
-                         remaining upstream lanes.
-  4. `belief-scaffold` - Zero-weight-change Theory-of-Mind / MuSR belief-state micro-scaffold
+                         JavaScript/HTML/Three.js/WebGL syntax via `node --check`, JSON Schema /
+                         tool-call schema validation, or SymPy boxed math sanity). First branch
+                         passing verification returns immediately and cancels all remaining lanes.
+  5. `belief-scaffold` - Zero-weight-change Theory-of-Mind / MuSR belief-state micro-scaffold
                          `(object -> true_loc, actor -> last_observed_loc)` + deterministic local
                          CPU Python/SymPy `<calc>...</calc>` calculator/verifier hook (< 5 ms).
-  5. `searchevo`       - SearchEvo 4-layer evidence memory + anti-thrash redirect + verify-before-exit
+  6. `searchevo`       - SearchEvo 4-layer evidence memory + anti-thrash redirect + verify-before-exit
                          wrapper + loop sanitizer + deterministic local CPU Python/SymPy calc hook.
 """
 
@@ -48,8 +59,10 @@ import math
 import operator
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 from collections import Counter, deque
@@ -60,7 +73,8 @@ from typing import Any
 # Constants & Patterns
 # ---------------------------------------------------------------------------
 
-VALID_MODES = ("passthrough", "deepconf", "race-verify", "belief-scaffold", "searchevo")
+VALID_MODES = ("passthrough", "deepconf", "adaptive", "race-verify", "belief-scaffold", "searchevo")
+ADAPTIVE_MODEL_SUFFIX = "-adaptive"
 
 BELIEF_SCAFFOLD_PROMPT = (
     "Reasoning Scaffold (Belief-State & Entity Tracking): Inside your reasoning, maintain an "
@@ -87,6 +101,12 @@ CALC_HOOK_INSTRUCTION = (
 
 CALC_TAG_RE = re.compile(r"<calc>(.*?)</calc>", re.DOTALL | re.IGNORECASE)
 CODE_BLOCK_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
+PY_EXPLICIT_BLOCK_RE = re.compile(r"```(?:python|py)\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
+JS_CODE_BLOCK_RE = re.compile(r"```(?:javascript|js|mjs|cjs)\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
+HTML_SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.DOTALL | re.IGNORECASE)
+HTML_SRC_ATTR_RE = re.compile(r"\bsrc\s*=", re.IGNORECASE)
+HTML_TYPE_ATTR_RE = re.compile(r"""\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.IGNORECASE)
+JS_MODULE_SYNTAX_RE = re.compile(r"^\s*(?:import\s+(?:[^(\s])|export\s+)", re.MULTILINE)
 MCQ_RE = re.compile(
     r"(?:final\s+answer|the\s+answer|answer)\s*(?:is|:)\s*\(?([A-J])\)?\b",
     re.IGNORECASE,
@@ -188,6 +208,30 @@ class RollingNgramRepetitionGuard:
                     self.tripped = True
                     self.tripped_ngram = ng
         return self.tripped
+
+
+def trim_looped_tail(text: str, ngram: tuple[str, ...] | None) -> str:
+    """Trim repeated loop tail starting at the 2nd occurrence of the tripped N-gram."""
+    if not text or not ngram:
+        return text
+    matches = list(re.finditer(r"\S+", text))
+    n = len(ngram)
+    if len(matches) < 2 * n:
+        return text
+    toks = [m.group(0) for m in matches]
+    target = list(ngram)
+    occurrences: list[int] = []
+    i = 0
+    while i <= len(toks) - n:
+        if toks[i : i + n] == target:
+            occurrences.append(i)
+            i += n
+        else:
+            i += 1
+    if len(occurrences) >= 2:
+        cut_pos = matches[occurrences[1]].start()
+        return text[:cut_pos].rstrip()
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -663,6 +707,101 @@ except Exception as exc:
     return False, (proc.stderr or proc.stdout).strip() or f"sympy rc={proc.returncode}"
 
 
+def _find_node_binary() -> str | None:
+    """Locate local `node` executable without relying on user-specific home paths."""
+    found = shutil.which("node")
+    if found:
+        return found
+    for candidate in ("/opt/homebrew/bin/node", "/usr/local/bin/node"):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def _extract_js_blocks(text: str) -> list[tuple[str, bool]]:
+    """Extract inline JavaScript blocks from HTML `<script>` tags or JS markdown fences.
+
+    Returns list of `(code, is_module)` tuples. External `<script src=...>` and non-JS
+    script types (`importmap`, JSON, GLSL shaders) are skipped cleanly.
+    """
+    raw = text or ""
+    blocks: list[tuple[str, bool]] = []
+
+    script_matches = list(HTML_SCRIPT_RE.finditer(raw))
+    if script_matches:
+        for m in script_matches:
+            attrs, body = m.group(1) or "", m.group(2) or ""
+            if HTML_SRC_ATTR_RE.search(attrs):
+                continue
+            is_module = False
+            tm = HTML_TYPE_ATTR_RE.search(attrs)
+            if tm:
+                stype = (tm.group(1) or tm.group(2) or tm.group(3) or "").strip().lower()
+                if stype == "module":
+                    is_module = True
+                elif stype not in ("", "text/javascript", "application/javascript"):
+                    continue
+            cleaned = body.strip()
+            if not cleaned:
+                continue
+            if not is_module and JS_MODULE_SYNTAX_RE.search(cleaned):
+                is_module = True
+            blocks.append((cleaned, is_module))
+        return blocks
+
+    for fm in JS_CODE_BLOCK_RE.finditer(raw):
+        cleaned = (fm.group(1) or "").strip()
+        if not cleaned:
+            continue
+        is_module = bool(JS_MODULE_SYNTAX_RE.search(cleaned))
+        blocks.append((cleaned, is_module))
+    return blocks
+
+
+def _run_js_syntax_sandbox_sync(blocks: list[tuple[str, bool]], timeout_s: float) -> tuple[bool | None, str]:
+    """Check JavaScript / Three.js / WebGL syntax via local `node --check` with temp-file cleanup."""
+    if not blocks:
+        return None, "no inline js blocks"
+    node_bin = _find_node_binary()
+    if node_bin is None:
+        return None, "js verifier skipped: node not found"
+    env = {"PATH": os.environ.get("PATH", "")}
+    for idx, (code, is_module) in enumerate(blocks):
+        suffix = ".mjs" if is_module else ".js"
+        tmp_path = ""
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=suffix, encoding="utf-8", delete=False
+            ) as tmp:
+                tmp.write(code)
+                tmp_path = tmp.name
+            try:
+                proc = subprocess.run(
+                    [node_bin, "--check", tmp_path],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_s,
+                    env=env,
+                )
+            except subprocess.TimeoutExpired:
+                return False, f"js node --check timed out after {timeout_s:.1f}s (block {idx})"
+            if proc.returncode != 0:
+                err_lines = [ln.strip() for ln in (proc.stderr or proc.stdout).splitlines() if ln.strip()]
+                detail = err_lines[0] if err_lines else f"rc={proc.returncode}"
+                for ln in err_lines:
+                    if "SyntaxError" in ln or "Error:" in ln:
+                        detail = ln
+                        break
+                return False, f"js syntax error (block {idx}): {detail}"
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except FileNotFoundError:
+                    pass
+    return True, f"js/html node --check verified ({len(blocks)} block(s))"
+
+
 async def verify_branch(branch: BranchResult, request_body: dict[str, Any], timeout_s: float = 3.0) -> tuple[bool, str]:
     """Run the highest-signal isolated verifier applicable to `(branch, request_body)`."""
     if branch.error:
@@ -673,21 +812,37 @@ async def verify_branch(branch: BranchResult, request_body: dict[str, Any], time
     if j_ok is not None:
         return j_ok, j_detail
 
-    # 2. Python AST + embedded prompt tests / doctests micro-sandbox
-    code = _extract_python_code(branch.content)
-    if code is not None:
+    # 2. Explicit Python fence AST + embedded prompt tests / doctests micro-sandbox
+    py_explicit = PY_EXPLICIT_BLOCK_RE.findall(branch.content or "")
+    if py_explicit:
+        code = "\n\n".join(b.strip() for b in py_explicit if b.strip())
         prompt_asserts, has_doctest = _extract_prompt_tests(request_body.get("messages") or [])
         return await asyncio.to_thread(_run_python_sandbox_sync, code, prompt_asserts, has_doctest, timeout_s)
 
-    # 3. SymPy / math verifier for \boxed{...}
+    # 3. JavaScript / HTML / Three.js / WebGL syntax check via local `node --check`
+    js_blocks = _extract_js_blocks(branch.content)
+    js_note = ""
+    if js_blocks:
+        js_ok, js_detail = await asyncio.to_thread(_run_js_syntax_sandbox_sync, js_blocks, timeout_s)
+        if js_ok is not None:
+            return js_ok, js_detail
+        js_note = f" ({js_detail})"
+
+    # 4. General Python AST + embedded prompt tests / doctests micro-sandbox (bare fences / raw defs)
+    code = _extract_python_code(branch.content)
+    if code is not None and not js_blocks:
+        prompt_asserts, has_doctest = _extract_prompt_tests(request_body.get("messages") or [])
+        return await asyncio.to_thread(_run_python_sandbox_sync, code, prompt_asserts, has_doctest, timeout_s)
+
+    # 5. SymPy / math verifier for \boxed{...}
     boxed = extract_last_boxed(branch.content)
     if boxed is not None:
         return await asyncio.to_thread(_run_sympy_math_sandbox_sync, boxed, timeout_s)
 
-    # 4. General non-empty, non-looping sanity pass
+    # 6. General non-empty, non-looping sanity pass
     if branch.content.strip() and not branch.loop_guard.tripped:
-        return True, "non-empty non-looping text verified"
-    return False, "empty or looping output"
+        return True, f"non-empty non-looping text verified{js_note}"
+    return False, f"empty or looping output{js_note}"
 
 
 # ---------------------------------------------------------------------------
@@ -921,6 +1076,8 @@ class AdaptiveIQProxy:
             "upstream_calls": 0,
             "deepconf_fast_path_c1": 0,
             "deepconf_forked": 0,
+            "adaptive_fast_path_c1": 0,
+            "adaptive_forked": 0,
             "deepconf_branches_pruned_online": 0,
             "race_verify_requests": 0,
             "race_verify_first_pass_wins": 0,
@@ -946,6 +1103,15 @@ class AdaptiveIQProxy:
     def _resolve_mode(self, headers: dict[str, str], body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         mode = self.config.mode
         opts: dict[str, Any] = {}
+        raw_model = body.get("model")
+        if (
+            isinstance(raw_model, str)
+            and len(raw_model) > len(ADAPTIVE_MODEL_SUFFIX)
+            and raw_model.lower().endswith(ADAPTIVE_MODEL_SUFFIX)
+        ):
+            body["model"] = raw_model[: -len(ADAPTIVE_MODEL_SUFFIX)]
+            mode = "adaptive"
+            opts["_model_suffix_stripped"] = True
         hdr_mode = headers.get("x-adaptive-mode", "").strip().lower()
         if hdr_mode in VALID_MODES:
             mode = hdr_mode
@@ -1005,6 +1171,8 @@ class AdaptiveIQProxy:
         prune_threshold: float | None = None,
         allow_prune_fn: Any = None,
         on_low_conf_or_loop: Any = None,
+        abort_in_reasoning_only: bool = False,
+        count_as_prune: bool = True,
     ) -> BranchResult:
         """Stream one OpenAI chat completion branch from upstream with online confidence & loop monitoring."""
         self.stats["upstream_calls"] += 1
@@ -1030,6 +1198,10 @@ class AdaptiveIQProxy:
         content_parts: list[str] = []
         reasoning_parts: list[str] = []
         triggered_callback = False
+        saw_reasoning_channel = False
+        in_think_tag = False
+        think_tag_closed = False
+        tag_tail = ""
 
         try:
             full_path = f"{self.up_prefix}/v1/chat/completions"
@@ -1103,10 +1275,47 @@ class AdaptiveIQProxy:
                 if delta.get("reasoning_content"):
                     rc_piece = str(delta["reasoning_content"])
                     reasoning_parts.append(rc_piece)
+                    saw_reasoning_channel = True
                     res.loop_guard.feed(rc_piece)
                 if delta.get("content"):
                     c_piece = str(delta["content"])
                     content_parts.append(c_piece)
+                    scan = tag_tail + c_piece
+                    pos = 0
+                    while True:
+                        if not in_think_tag and not think_tag_closed:
+                            idx = scan.find("<think>", pos)
+                            if idx == -1:
+                                break
+                            in_think_tag = True
+                            saw_reasoning_channel = True
+                            pos = idx + len("<think>")
+                            close_idx = scan.find("</think>", pos)
+                            if close_idx != -1:
+                                res.loop_guard.feed(scan[pos:close_idx])
+                                in_think_tag = False
+                                think_tag_closed = True
+                                pos = close_idx + len("</think>")
+                            else:
+                                start_feed = max(pos, len(tag_tail))
+                                if start_feed < len(scan):
+                                    res.loop_guard.feed(scan[start_feed:])
+                                break
+                        elif in_think_tag:
+                            close_idx = scan.find("</think>", pos)
+                            if close_idx != -1:
+                                start_feed = max(pos, len(tag_tail))
+                                if start_feed < close_idx:
+                                    res.loop_guard.feed(scan[start_feed:close_idx])
+                                in_think_tag = False
+                                think_tag_closed = True
+                                pos = close_idx + len("</think>")
+                            else:
+                                res.loop_guard.feed(c_piece)
+                                break
+                        else:
+                            break
+                    tag_tail = scan[-16:]
                 if delta.get("tool_calls"):
                     _merge_stream_tool_calls(tc_acc, delta["tool_calls"])
 
@@ -1117,22 +1326,25 @@ class AdaptiveIQProxy:
                         res.confidence.update(lp_item.get("logprob"), lp_item.get("top_logprobs"))
 
                 # Online low-confidence / loop check
+                inside_reasoning = (saw_reasoning_channel and not content_parts) or in_think_tag
                 low_conf = (
                     prune_threshold is not None
                     and res.confidence.ready
                     and res.confidence.last_group_conf < prune_threshold
                 )
                 looping = res.loop_guard.tripped
-                if (low_conf or looping) and on_low_conf_or_loop and not triggered_callback:
+                should_signal = (low_conf or looping) and (inside_reasoning if abort_in_reasoning_only else True)
+                if should_signal and on_low_conf_or_loop and not triggered_callback:
                     triggered_callback = True
                     on_low_conf_or_loop(res, "loop" if looping else "low_conf")
 
-                if (low_conf or looping) and prune_threshold is not None:
+                if should_signal and prune_threshold is not None:
                     can_prune = True if allow_prune_fn is None else bool(allow_prune_fn(branch_id))
                     if can_prune:
                         res.pruned_online = True
                         res.prune_reason = "16gram_loop" if looping else f"c_group={res.confidence.last_group_conf:.3f}<{prune_threshold:.3f}"
-                        self.stats["deepconf_branches_pruned_online"] += 1
+                        if count_as_prune:
+                            self.stats["deepconf_branches_pruned_online"] += 1
                         break
 
         except asyncio.CancelledError:
@@ -1248,6 +1460,152 @@ class AdaptiveIQProxy:
                 for b in sibling_results
                 if b.pruned_online
             ],
+            **vote_meta,
+        }
+        return winner.to_openai_response(str(body.get("model", "")), meta)
+
+    # ------------------------------------------------------------------
+    # Mode 1b: Adaptive (True Mid-Stream KV-Forking DeepConf)
+    # ------------------------------------------------------------------
+
+    async def _run_adaptive(self, body: dict[str, Any], opts: dict[str, Any]) -> dict[str, Any]:
+        k_branches = max(2, int(opts.get("branches", self.config.branches)))
+        conf_thresh = float(opts.get("conf_threshold", self.config.conf_threshold))
+        prune_thresh = (
+            float(opts["prune_threshold"])
+            if "prune_threshold" in opts
+            else (
+                self.config.prune_threshold
+                if self.config.prune_threshold is not None
+                else conf_thresh * 0.90
+            )
+        )
+        suffix_stripped = bool(opts.get("_model_suffix_stripped", False))
+
+        pass0_payload = copy.deepcopy(body)
+        pass0_payload["logprobs"] = True
+        pass0_payload.setdefault("top_logprobs", 5)
+
+        fork_reason = ""
+
+        def _on_trigger(_res: BranchResult, reason: str) -> None:
+            nonlocal fork_reason
+            fork_reason = reason
+
+        pass0 = await self._stream_upstream_branch(
+            0,
+            pass0_payload,
+            prune_threshold=conf_thresh,
+            on_low_conf_or_loop=_on_trigger,
+            abort_in_reasoning_only=True,
+            count_as_prune=False,
+        )
+
+        # Solo confident non-looping stream: 1.00x cost, zero extra latency!
+        if not pass0.pruned_online:
+            if not pass0.error:
+                self.stats["adaptive_fast_path_c1"] += 1
+            meta = {
+                "mode": "adaptive",
+                "path": "fast_c1",
+                "forked": False,
+                "upstream_calls": 1,
+                "fork_prefix_chars": 0,
+                "c_min_group": round(pass0.confidence.min_group_conf, 4),
+                "c_mean": round(pass0.confidence.mean_conf, 4),
+                "loop_tripped": pass0.loop_guard.tripped,
+                "upstream_model": str(body.get("model", "")),
+                "model_suffix_stripped": suffix_stripped,
+            }
+            return pass0.to_openai_response(str(body.get("model", "")), meta)
+
+        # Mid-stream KV fork: capture exact reasoning prefix (trimming looped tail if loop-triggered)
+        self.stats["adaptive_forked"] += 1
+        if not fork_reason:
+            fork_reason = "loop" if pass0.loop_guard.tripped else "low_conf"
+
+        if pass0.reasoning_content:
+            reasoning_prefix = pass0.reasoning_content
+            content_prefix = pass0.content
+        elif "<think>" in pass0.content:
+            content_prefix, reasoning_prefix = pass0.content.split("<think>", 1)
+            if "</think>" in reasoning_prefix:
+                reasoning_prefix, _ = reasoning_prefix.split("</think>", 1)
+        else:
+            reasoning_prefix = pass0.reasoning_content
+            content_prefix = pass0.content
+
+        fork_trimmed_chars = 0
+        if fork_reason == "loop" and reasoning_prefix:
+            trimmed = trim_looped_tail(reasoning_prefix, pass0.loop_guard.tripped_ngram)
+            fork_trimmed_chars = max(0, len(reasoning_prefix) - len(trimmed))
+            reasoning_prefix = trimmed
+
+        base_temp = body.get("temperature")
+        branch_temp = max(float(base_temp) if isinstance(base_temp, (int, float)) else 0.0, self.config.branch_temp_floor)
+        base_seed = int(body.get("seed", 3000))
+        base_msgs = list(body.get("messages") or [])
+        prefill_msg: dict[str, Any] = {
+            "role": "assistant",
+            "content": content_prefix,
+            "reasoning_content": reasoning_prefix,
+        }
+
+        alive_ids: set[int] = set(range(1, k_branches + 1))
+
+        def _allow_prune(bid: int) -> bool:
+            if len(alive_ids) <= 1:
+                return False
+            alive_ids.discard(bid)
+            return True
+
+        tasks: list[asyncio.Task[BranchResult]] = []
+        for b_idx in range(1, k_branches + 1):
+            p = copy.deepcopy(body)
+            p["messages"] = copy.deepcopy(base_msgs) + [copy.deepcopy(prefill_msg)]
+            p["continue_final_message"] = True
+            p["add_generation_prompt"] = False
+            p["logprobs"] = True
+            p.setdefault("top_logprobs", 5)
+            p["temperature"] = branch_temp
+            p["seed"] = base_seed + b_idx * 101
+            tasks.append(
+                asyncio.create_task(
+                    self._stream_upstream_branch(
+                        b_idx,
+                        p,
+                        prune_threshold=prune_thresh,
+                        allow_prune_fn=_allow_prune,
+                    )
+                )
+            )
+
+        sibling_results = await asyncio.gather(*tasks)
+        for br in sibling_results:
+            if reasoning_prefix:
+                br.reasoning_content = reasoning_prefix + br.reasoning_content
+            if content_prefix:
+                br.content = content_prefix + br.content
+
+        winner, vote_meta = weighted_majority_vote(sibling_results)
+        meta = {
+            "mode": "adaptive",
+            "path": "kv_fork_vote",
+            "forked": True,
+            "fork_reason": fork_reason,
+            "upstream_calls": 1 + k_branches,
+            "fork_prefix_chars": len(reasoning_prefix),
+            "fork_content_prefix_chars": len(content_prefix),
+            "fork_trimmed_chars": fork_trimmed_chars,
+            "branches_launched": k_branches,
+            "branches_pruned_online": sum(1 for b in sibling_results if b.pruned_online),
+            "pruned_reasons": [
+                {"branch": b.branch_id, "reason": b.prune_reason}
+                for b in sibling_results
+                if b.pruned_online
+            ],
+            "upstream_model": str(body.get("model", "")),
+            "model_suffix_stripped": suffix_stripped,
             **vote_meta,
         }
         return winner.to_openai_response(str(body.get("model", "")), meta)
@@ -1572,6 +1930,8 @@ class AdaptiveIQProxy:
                     resp = br.to_openai_response(str(body.get("model", "")), {"mode": "passthrough"})
                 elif mode == "deepconf":
                     resp = await self._run_deepconf(body, opts)
+                elif mode == "adaptive":
+                    resp = await self._run_adaptive(body, opts)
                 elif mode == "race-verify":
                     resp = await self._run_race_verify(body, opts)
                 elif mode == "belief-scaffold":
