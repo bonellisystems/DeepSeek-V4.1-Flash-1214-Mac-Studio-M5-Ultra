@@ -1,131 +1,131 @@
-# DeepSeek-V4.1-Flash-1214 (552B) on Single Apple Mac Studio M5 Ultra — Wave 3
+# DeepSeek-V4.1-Flash-1214 (552B) on Single Apple Mac Studio M5 Ultra — Wave 4
 
-> [!WARNING]
-> **Wave 4 Staging Artifacts (`scripts/launch_dsv41_wave4.sh`, `scripts/dspark_self_distill.py`, `bench/adaptive_iq_proxy.py`, and Wave 4 tests) are BETA — NOT BENCHMARKED YET.** They have only passed unit/GPU tests and a short functional smoke check; full benchmark verification is pending. All verified performance and intelligence numbers below are from **Wave 3**.
-
-![DeepSeek-V4.1-Flash-1214 Mac Studio M5 Ultra Wave 3 4K Retina Card](assets/hyperion-m5u-wave3-retina-4k.png)
+![DeepSeek-V4.1-Flash-1214 Mac Studio M5 Ultra Wave 4 4K Retina Card](assets/hyperion-m5u-wave4-retina-4k.png)
 
 ## Canonical Benchmark Table (Thinking OFF & Effort `low`)
 
-> **Pack & Sampling Fingerprint (Wave 3 Zero-Loss Champion — `0` Requantization of Trunk/MoE/Engram):** Official `deepseek-ai/DeepSeek-V4.1-Flash-1214` pure lossless pack (`hyperion--DeepSeek-V4.1-Flash-1214-lossless`: exact MXFP4 routed + 3-layer DSpark MTP experts, exact MXFP8 trunk/attention, untouched `188.83 GiB` FP8 NVMe-streamed Engram behind a 64-shard `48 GiB` S3-FIFO + CLOCK RAM cache with async prefetch, `HEAD8=1` LM head, `PF_INT8=0`, `PF_W4A8_MOE=0`, `PRECOMPILED_GRAPH=all`, `DRAFT_ALPHA=0.7` GPU Gumbel-coupled verification, `CED=256` replay + zero-rewind `sliceSnap` `6,400 MB` 1M hot prefix cache, `--no-pld` copy-free DSpark, **`320.0 GiB` peak wired RAM**, `~178 GiB` OS headroom, **`0.00M` swap delta**). Wave 3 KLD-128 is bit-identical (`0.000000` mean/max KL vs W3 lossless) and halves true exact `CED=0` KL error vs Wave 2 (`0.011753 → 0.005900`, `3.2×` lower max KL). Thinking OFF concurrency & prefill measured at greedy `T=0.0`; Effort `low` concurrency, prefill, and `high` IQ measured at stock `T=1.0, top_p=1.0`. Engine: `ddalcu/mlx-serve 26.11.4` (`ReleaseFast`, `sha256 8585a7089a0e`) + `nvfp4_ds41` (`sha256 c61d9196b430`).
+> **Checkpoint Provenance vs. Runtime Compute Precision (Wave 4 · Commit `2aee3de`):**
+> - **Weights on Disk:** Official `deepseek-ai/DeepSeek-V4.1-Flash-1214` unmodified stock checkpoint (`hyperion--DeepSeek-V4.1-Flash-1214-lossless`: `0` fine-tuning, `0` abliteration; MXFP4 routed & 3-layer DSpark MTP experts, MXFP8 trunk/attention, untouched `188.83 GiB` FP8 NVMe-streamed Engram, stock `1214` Vision).
+> - **Active Runtime Flags (Wave 4 Primary Speed Mode):** `ENGRAM_HOLD_LAYERS=1` (`101.4 GB` L1 held in unwired host RAM) + `ENGRAM_LRU_MB=32768` (L14 32 GiB S3-FIFO LRU) + `ENGRAM_KV_CACHE` over unwired L1, `HEAD8=1` + `HEAD8_RESCORE=1` (`RESCORE_MAX_ROWS=32`; `R > 32` uses direct exact BF16 NAX matmul), `CED_MIN_SKIP=4096` + `CED_PYRAMID=1`, `PF_IDX_PRUNE=1`, `LONG_TOPK=1024`, `PF_IDX_TOPK_SCHED="512,512,1536,1536,1536,1536,1024,1024"`, `DECODE_CB_OPS=0`, `BATCHED_ROUTER_TILED=0`, `DRAFT_ENGRAM_PREFETCH=0`, `PF_INT8=0`, `PF_W4A8_MOE=0`, `PF_ROUTER_BF16=0`, `NVFP4_DS41_DRAFT_ALPHA=0.7`, `MLX_SERVE_DRAFT_ALPHA=1.0`, `MLX_SERVE_SAMPLED_ADAPTIVE_DRAFT=0`, `PRECOMPILED_GRAPH=all`, `VISION_RESIDENT=1`, `MLX_SERVE_NVME_CACHE_COMPRESS=1`, `MLX_SERVE_HW_JPEG_DECODE=1`, `--no-pld`, `ulimit -n 16384`.
+> - **Engine Binaries:** `ddalcu/mlx-serve 26.11.4` (`ReleaseFast`, `sha256 36e4832ef3c0a8263d451fb913e0ce046aebe22b3a0fc9e0d09b2f96e3ae4a9b`) + `nvfp4_ds41` (`ReleaseFast`, `sha256 922093ef776c385e55b1032557a277c2741e1faadb0aa6b355b54e4f77e6d4b8`).
+> - **Verification & Fidelity Gate (vs. Same-Commit Pure-Precision Exact-Routing Gold):** `mean_prefix_kl = 0.001620` (`PASS < 0.002`; `0.000401` @ `4K`, `0.002839` @ `16K`), **`7/8` exact greedy texts**, **`8/8` first-token exact**, **`99.88%` token match rate**, and **`36/36` strict JSON byte-exact match vs. Pure Gold**. Because `mean_prefix_kl > 0.001`, we report measured fidelity directly alongside the same-commit Pure-Precision baseline below.
+> - **Sampling:** Thinking OFF concurrency & prefill measured at greedy `T=0.0`; Effort `low` concurrency, prefill, and `high` Frontier IQ v2 measured at stock `T=1.0, top_p=1.0`.
 
-### Speed, Concurrency & Long-Context (`16K → 1M`)
+### Speed, Concurrency & Long-Context (`4K → 1M`)
 
-| Metric | Thinking OFF (`T=0.0`) | Effort `low` (`T=1.0` / `c=1` `T=0.0`) | Notes / Comparison |
+| Metric | Thinking OFF (`T=0.0`) | Effort `low` (`T=1.0` / `c=1` `T=0.0`) | Notes / Receipts (`results/wave4/`) |
 |---|---:|---:|---|
-| **`c=1` Prose** (`tok/s`) | `65.8` | **`73.3`** | 3-rep median (`70.5` `max`, `18–20 ms` warm TTFT) |
-| **`c=1` Code** (`tok/s`) | **`118.9`** | **`112.8`** | **`+15.1%` `low`** vs W2 (`98.0`), beats Ciru RCS beta.34 (`109.0/107.6`) |
-| **`c=1` Chat** (`tok/s`) | `86.4` | **`90.3`** | **`+8.4%` `low`** vs W2 (`83.3`), `90.8` `max`, `18–19 ms` warm TTFT |
-| **`c=1` JSON** (`tok/s`) | **`91.6`** | `90.2` | Grammar-DSpark (`87.3` `max`, `9/9` valid JSON, `0` leaks) |
-| **`c=1` Agentic** (`tok/s`) | `~148` (`378 ms` wall / 56t) | **`126.1`** | **`+6.7%` `low` / `+14.8%` `max` (`119.9`)**, `9/9` valid tools, **`7/7` `tool_audit`** |
-| **`c=1` Concurrency** (agg `tok/s`) | **`131.7`** (`131.7`/u · `0.13s` p95) | `98.1` (`98.1`/u · `0.17s` p95) | `141.1` / `105.1` dec (SLO PASS) |
-| **`c=2` Concurrency** (agg `tok/s`) | **`138.5`** (`69.3`/u · `0.29s` p95) | **`118.6`** (`59.3`/u · `0.36s` p95) | `74.0` / `63.4` dec (SLO PASS) |
-| **`c=4` Concurrency** (agg `tok/s`) | **`219.5`** (`54.9`/u · `0.29s` p95) | **`172.2`** (`43.0`/u · `0.23s` p95) | OFF **`+19.3%`** vs W2 (`184.0`) (SLO PASS) |
-| **`c=8` Concurrency** (agg `tok/s`) | **`359.1`** (`44.9`/u · `0.20s` p95) | **`253.7`** (`31.7`/u · `0.43s` p95) | `2.15×` W1 OFF (`166.9`) · `6.75×` lower p95 TTFT |
-| **`c=16` Concurrency** (agg `tok/s`) | **`582.3`** (`36.4`/u · `0.26s` p95) | **`418.7`** (`26.2`/u · `0.35s` p95) | OFF `+5.7%` / `low` `+4.5%` vs W2 (SLO PASS) |
-| **`c=32` Concurrency** (agg `tok/s`) | **`875.9`** (`27.4`/u · `0.36s` p95) | **`565.6`** (`17.7`/u · `0.55s` p95) | OFF **`+6.7%`** / `low` `+3.8%` vs W2 (SLO PASS) |
-| **`c=64` Concurrency** (agg `tok/s`) | `1,133.2` (`17.7`/u · `0.70s` p95) | **`752.5`** (`11.8`/u · `1.13s` p95) | `low` **`+6.4%`** vs W2 (`707.2`); OFF `c=84` `1,354.9` (`0.94s`) |
-| **`c=96` Concurrency** (agg `tok/s`) | **`1,416.1`** (`14.8`/u · `1.11s` p95) | **`919.8`** (`9.6`/u · `1.77s` p95) | OFF `+2.5%` / `low` `+4.9%` vs W2 |
-| **`c=128` / Max Slots (`c=256`)** (agg `tok/s`) | **`1,514.5`** @ `c=128` (`1.38s`) · **`1,679.1`** @ `c=256` (`2.99s`) | **`986.9`** @ `c=128` (`2.39s`) · **`1,058.9`** @ `c=192` (`3.75s`) | `256/256` OK (`0` err); `low` `c=128` **`+20.1%`** vs W2 (`822.0`) |
-| **Peak Aggregate** (`tok/s`) | **`1,679.1`** (`c=256`, `2.99s` p95) | **`1,058.9`** (`c=192`, `3.75s` p95) | **`+11.9%` OFF / `+20.8%` `low` vs W2** (`10.06×` W1 `166.9`) |
-| **Max Goodput SLO** (`<2s` p95 & `≥15/u`) | **`c=92` · `1,383.5` (`15.04`/u · `1.07s` p95)** | **`c=40` · `628.3` (`15.71`/u · `0.52s` p95)** | `low` **`+14.2%` Goodput & `2.0×` lower p95 TTFT** vs W2; final `8585a708` spot `c=92` OFF: **`1,393.2` @ `0.96s`** |
-| **Cold Prefill `4K`** (`tok/s`) | `3,650.4` (`0.93s`, `3,412t`) | **`4,203.1`** (`0.82s`, `3,435t`) | Warm TTFT **`105.3–114.0 ms`** (`2.4×` faster than W2 `273 ms`!) |
-| **Cold Prefill `8K`** (`tok/s`) | `4,631.2` (`1.48s`, `6,845t`) | **`4,760.4`** (`1.45s`, `6,902t`) | Warm TTFT **`102.6–110.8 ms`** (`2.6×` faster than W2 `265 ms`!) |
-| **Cold Prefill `16K`** (`tok/s`) | `4,741.3` (`2.91s`, `13,793t`) | **`5,293.9`** (`2.62s`, `13,859t`) | Warm TTFT **`107.3–108.0 ms`** (`2.5×` faster than W2 `271 ms`!) |
-| **Cold Prefill `32K`** (`tok/s`) | `5,399.6` (`5.12s`, `27,654t`) | **`5,575.9`** (`4.96s`, `27,651t`) | Warm TTFT **`106.1–110.9 ms`** (`100%` hit) |
-| **Cold Prefill `64K`** (`tok/s`) | `5,500.4` (`10.09s`, `55,476t`) | **`5,652.0`** (`9.78s`, `55,295t`) | **New all-time cold prefill peak** · warm **`107.8–114.8 ms`** (`100%` hit) |
-| **Cold Prefill `128K`** (`tok/s`) | `5,408.2` (`20.49s`, `110,799t`) | **`5,567.3`** (`19.94s`, `110,993t`) | Warm TTFT **`114.3–114.5 ms`** (`970K t/s`, `100%` hit) |
-| **Cold Prefill `256K`** (`tok/s`) | `5,241.7` (`42.28s`, `221,612t`) | **`5,390.8`** (`41.14s`, `221,801t`) | Warm TTFT **`122.6–125.3 ms`** (`1.81M t/s`, `100%` hit) |
-| **Cold Prefill `512K`** (`tok/s`) | `4,745.6` (`93.48s`, `443,621t`) | `4,521.6` (`98.13s`, `443,695t`) | Warm TTFT **`135.6–135.9 ms`** (`3.27M t/s`, `100%` hit) |
-| **Cold Prefill `1M`** (`tok/s`) | `3,819.5` (`232.5s`, `887,879t`) | `3,640.3` (`243.7s`, `887,178t`) | **Warm `1M` TTFT: `158.1 ms` OFF (`5.62M t/s`, `2.31×` W2 / `1,365×` W1!) / `272.8 ms` `low` (`3.25M t/s`, `1.69×` W2!)** |
-| **Decode @ `1M` Depth** (`tok/s`) | **`97.5`** (`887,879t` prompt) | **`75.2`** (`887,178t` prompt) | `337.2–345.9 GiB` peak VRAM, `0.00M` swap |
+| **`c=1` Prose** (`tok/s`) | `64.2` (`19.8 ms`) | **`75.2`** (`19.9 ms`) | 3-rep median (`74.9` `max`, `w4_c1_five_workloads.json`) |
+| **`c=1` Code** (`tok/s`) | **`118.9`** (`20.5 ms`) | `105.0` (`21.2 ms`) | 3-rep median (`96.3` `max`, `0` leaks) |
+| **`c=1` Chat** (`tok/s`) | `85.4` (`20.7 ms`) | **`90.1`** (`18.0 ms`) | 3-rep median (`85.2` `max`, `0` leaks) |
+| **`c=1` JSON** (`tok/s`) | `88.2` (`55.6 ms`) | **`91.4`** (`55.5 ms`) | Grammar-DSpark (`85.8` `max`, `9/9` valid JSON) |
+| **`c=1` Agentic** (`tok/s`) | `145.1` wall-eff (`386 ms` / 56t) | **`110.5`** (`21.5 ms`) | `130.7` `max` (`+9.0%` vs W3), `9/9` valid tools, **`7/7` `tool_audit`** |
+| **`c=1` Concurrency** (agg `tok/s`) | **`132.7`** (`132.7`/u · `0.14s` p95) | **`119.5`** (`119.5`/u · `0.17s` p95) | `low` **`+21.8%` vs W3** (`98.1`) |
+| **`c=4` Concurrency** (agg `tok/s`) | **`237.5`** (`59.4`/u · `0.18s` p95) | **`201.7`** (`50.4`/u · `0.22s` p95) | OFF `+8.2%` / `low` **`+17.1%`** vs W3 |
+| **`c=8` Concurrency** (agg `tok/s`) | **`363.4`** (`45.4`/u · `0.26s` p95) | **`263.6`** (`33.0`/u · `0.28s` p95) | `2.18×` W1 OFF (`166.9`), `0` err |
+| **`c=16` Concurrency** (agg `tok/s`) | `559.4` (`35.0`/u · `0.30s` p95) | `384.6` (`24.0`/u · `0.40s` p95) | `0` err (SLO PASS) |
+| **`c=32` Concurrency** (agg `tok/s`) | **`890.8`** (`27.8`/u · `0.42s` p95) | **`594.1`** (`18.6`/u · `0.64s` p95) | OFF `+1.7%` / `low` **`+5.0%`** vs W3 |
+| **`c=64` Concurrency** (agg `tok/s`) | **`1,161.9`** (`18.2`/u · `0.67s` p95) | `733.6` (`11.5`/u · `1.18s` p95) | OFF `+2.5%` vs W3 (`1,133.2`), **`+13.3%` vs Pure** |
+| **`c=96` Concurrency** (agg `tok/s`) | `1,402.1` (`14.6`/u · `1.15s` p95) | **`941.5`** (`9.8`/u · `1.85s` p95) | `low` `+2.4%` vs W3 (`919.8`) |
+| **`c=128` / Max Slots (`c=256`)** (agg `tok/s`) | `1,487.8` @ `c=128` (`1.53s`) · **`1,643.4`** @ `c=256` (`3.89s`) | `983.1` @ `c=128` (`2.52s`) · **`1,101.1`** @ `c=192` (`4.30s`) | **`256/256` OK (`0` err)**; `c=256` `low` `1,008.1` (`0` err) |
+| **Peak Aggregate** (`tok/s`) | **`1,643.4`** (`c=256`, `3.89s` p95) | **`1,101.1`** (`c=192`, `4.30s` p95) | **NEW `low` peak (`+4.0%` vs W3)**; `9.85×` W1 OFF |
+| **Max Goodput SLO** (`<2s` p95 & `≥15/u`) | **`c=88` · `1,340.6` (`15.23`/u · `0.97s` p95)** | **`c=40` · `670.3` (`16.76`/u · `0.57s` p95)** | **NEW `low` SLO record (`+6.7%` vs W3 `628.3`)**; OFF cliff `c=92` (`14.99`/u) |
+| **Cold Prefill `4K`** (`tok/s`) | `2,011.0` (`1.70s`, `3,412t`) | `2,619.5` (`1.31s`, `3,433t`) | Warm TTFT `118.2 ms` OFF / `107.0 ms` `low` |
+| **Cold Prefill `8K`** (`tok/s`) | `3,424.1` (`2.00s`, `6,845t`) | `4,896.6` (`1.41s`, `6,900t`) | Warm TTFT `107.2 ms` OFF / `112.5 ms` `low` |
+| **Cold Prefill `16K`** (`tok/s`) | `4,184.1` (`3.30s`, `13,793t`) | **`5,294.5`** (`2.62s`, `13,857t`) | Warm TTFT `110.2 ms` OFF / `110.3 ms` `low` |
+| **Cold Prefill `32K`** (`tok/s`) | `4,375.6` (`6.32s`, `27,654t`) | **`5,420.8`** (`5.10s`, `27,649t`) | Warm TTFT `116.6 ms` OFF / `111.4 ms` `low` |
+| **Cold Prefill `64K`** (`tok/s`) | `5,005.5` (`11.08s`, `55,476t`) | **`5,415.4`** (`10.21s`, `55,293t`) | Warm TTFT `120.0 ms` OFF / `114.6 ms` `low` |
+| **Cold Prefill `128K`** (`tok/s`) | `4,165.3` (`26.60s`, `110,799t`) | **`5,341.6`** (`20.78s`, `110,991t`) | Warm TTFT `117.2 ms` OFF / `117.4 ms` `low` |
+| **Cold Prefill `256K`** (`tok/s`) | `4,417.6` (`50.17s`, `221,612t`) | `5,158.9` (`42.99s`, `221,799t`) | Warm TTFT `142.1 ms` OFF / `123.7 ms` `low` |
+| **Cold Prefill `512K`** (`tok/s`) | `3,970.0` (`111.74s`, `443,621t`) | `4,284.0` (`103.57s`, `443,693t`) | Warm TTFT `149.7 ms` OFF / `13.09s` `low` |
+| **Cold Prefill `1M`** (`tok/s`) | `3,465.5` (`256.20s`, `887,879t`) | `3,483.3` (`254.70s`, `887,176t`) | Warm `1M` TTFT: **`12.36s` OFF / `12.34s` `low`** *(regressed vs W3 `0.158s` — W5 fix target)* |
+| **Decode @ `1M` Depth** (`tok/s`) | `63.18` (`887,879t` prompt) | **`97.73`** (`887,176t` prompt) | `low` **`+30.0%` vs W3 (`75.15`)**; `345.1–347.8 GiB` peak VRAM |
 
-### Intelligence (UK AISI `inspect_ai`) & Voxel World Building
+### Intelligence (UK AISI `inspect_ai` · 100% FRESH Wave 4 `2aee3de`) & Voxel World Building
 
 | Benchmark | Result (`high` / `d=1`, `T=1.0`, `64K` cap) | Notes |
 |---|---:|---|
-| **Wave 3 Fast Gate Composite** (`--tier fast`, `443` items, 4 pillars) | **`85.27 / 100`** | **Fresh W3 live run** (`0` err · `0` DSML leaks · `0` harness TokenLimit kills · `0.00M` swap · `1.48M` tok) |
-| **Frontier IQ v2 Composite** (`--tier 2`, `1,638` items, 10 pillars) | **`88.00 / 100`** `[W2 lossless carry]` | Full 10-pillar baseline (`0` err · `0` leaks · `4.73M` tok); W3 bit-identical (`0.000000` KL) & `2×` lower exact `CED=0` KL |
-| **OpenLLMs IQ v1 Composite** (`--tier 1`, `1,108` items, 7 pillars) | **`91.96 / 100`** `[W2 lossless carry]` | `+2.72 pts` vs W1 (`89.24`); `0` err · `0` leaks |
-| **AIME 2025 / AIME 2026** (`30 + 30`) | **`96.67% / 100.00%`** (`59/60`, **`98.34%`**) `[W2]` | `29/30` AIME25 · **`30/30 (100%)` AIME26**, `0` cut, `0` err |
-| **HumanEval-164 Rush** (`164`) | **`98.78%`** (`162/164`) **[W3 live]** | Exact match vs W2 (`367.0s` @ `c=24`, `0` err, `0` leaks) |
-| **IFEval Strict** (`200`) | **`97.12%`** `[W2 lossless carry]` | `96.5%` prompt-strict · `0` cut · `0` err |
-| **GPQA Diamond** (`198`) | **`92.93%`** (`184/198`) `[W2 lossless carry]` | Beats 4× DGX Spark (`91.92%`) |
-| **APPS-Competition** (`30`) | **`86.67%`** (`26/30`) `[W2 lossless carry]` | Un-truncated `--max-tokens 65536` |
-| **MMLU-Pro** (`200` stratified) | **`89.00%`** (`178/200`) `[W2 lossless carry]` | 14 subjects, `0` err |
-| **BFCL v3 Tools** (`256` v2 / `64` fast) | **`80.86%`** (`207/256` `[W2]`) · **`76.56%`** (`49/64` **[W3]**) | **`0` DSML leaks** · **`7/7` `tool_audit --thinking-both`** |
-| **BBEH Extra Hard** (`115` fast / `230` v2) | **`84.35%`** **[W3 live 115]** (`82.17%` `[W2 230]`) | **`+2.18 pp`** vs W2 (`15/23` tasks at `100%`, `0` err) |
-| **LiveBench** (`100` fast / `150` v2) | **`81.37%`** **[W3 live 100]** (`80.77%` `[W2 150]`) | **`+0.60 pp`** vs W2 (**`100.0%` reasoning · `95.0%` IF**, `0` err) |
-| **MuSR Deductive** (`150` v2) | **`73.33%`** `[W2 lossless carry]` | `78.0%` Murder Mysteries · `60.0%` Object Placements · `82.0%` Team Allocation |
-| **Voxel Race — 8 Worlds** (`ciru-ai/voxel-race`) | **`8/8` built (`5/8` WebGL) · `6m 56.6s`** **[W3]** | `thinking=none --no-tools T=1.0`, `334 t/s` pk / `221.2 t/s` avg, `92,166` out tok, `0.00M` swap |
-| **Voxel Race — MAX SLO (`92 Worlds`)** | **`92/92` built (`78/92 = 84.8%` WebGL) · `25m 49.7s`** **[W3]** | `c=92` MAX SLO (**`71s` faster than W2's 88w!**), **`1,305.8 t/s` pk / `699.9 t/s` avg**, **`1.08M` out tok**, `2.78 MB` HTML, `0.00M` swap |
+| **Frontier IQ v2 Composite** (`--tier 2`, `1,638` items, 10 pillars) | **`89.15 / 100`** | **Fresh W4 (`w4_iq_v2.json`)** · **`+1.15 pp` vs W2 (`88.00`)** · `0` err · `0` DSML leaks · `200.7 comp tok/s` (`5.14M` tot tok) |
+| **OpenLLMs IQ v1 Composite** (`--tier 1`, `1,108` items, 7 pillars) | **`92.20 / 100`** | **`+2.96 pp` vs W1 (`89.24`) / `+0.24` vs W2 (`91.96`)** · `0` err · `0` leaks |
+| **AIME 2025 / AIME 2026** (`30 + 30`) | **`100.00% / 100.00%`** (**`60/60`**) | **`+1.66 pp` vs W2 (`59/60`)** · perfect `30/30` AIME25 & `30/30` AIME26, `0` cut |
+| **HumanEval-164 Rush** (`164`) | **`99.39%`** (`163/164`) | **`+0.61 pp` vs W2/W3 (`98.78%`)**, `681.0s`, `145.0 comp tok/s` |
+| **IFEval Strict** (`200`) | **`98.36%`** | **`+1.24 pp` vs W2 (`97.12%`)** · `97.5%` prompt-strict · `98.39%` inst-strict |
+| **GPQA Diamond** (`198`) | **`93.94%`** (`186/198`) | **`+1.01 pp` vs W2 (`92.93%`)** · beats 4× DGX Spark (`91.92%`) |
+| **APPS-Competition** (`30`) | **`83.33%`** (`25/30`) | `-3.34 pp` vs W2 (`86.67%`); `2` token-limit kills honestly counted `I` |
+| **MMLU-Pro** (`200` stratified) | **`89.50%`** (`179/200`) | **`+0.50 pp` vs W2 (`89.00%`)** · 14 subjects, `0` err |
+| **BFCL v3 Tools** (`256` stratified) | **`80.86%`** (`207/256`) | Exact match vs W2 · **`0` DSML leaks** · **`7/7` `tool_audit --thinking-both`** |
+| **BBEH Extra Hard** (`230` v2) | **`80.43%`** (`185/230`) | `-1.74 pp` vs W2 (`82.17%`); `10/23` tasks at `100%`, `0` err |
+| **LiveBench** (`150` v2) | **`92.40%`**\* | `100.0%` reasoning · `95.83%` language · `94.44%` IF · `93.0%` math · `78.73%` data (`\*`includes `openllms-bench@01e28c2` macOS `fork` fix for `AMPS_Hard`; raw W2 `80.77%`, offline-recovered W2 `92.77%`) |
+| **MuSR Deductive** (`150` v2) | **`73.33%`** | Exact match vs W2 · `78.0%` MM · `62.0%` OP · `80.0%` TA |
+| **Voxel Race — 8 Worlds** (`ciru-ai/voxel-race`) | **`7/8` OK (`7/8` GL) · `6m 23.3s`** | `thinking=none --no-tools`, **`376.5 t/s` pk** (`+12.7%` W3) / `232.6` avg, `89,148` out tok, `0.20 MB` HTML, `16.00M` swap (`+0.00M` Δ); lane 4 hit `16,384` tok cap |
+| **Voxel Race — MAX SLO (`88 Worlds`)** | **`82/88` OK (`68/88` non-blank GL) · `26m 35.0s`** | `c=88` MAX SLO, `950.2 t/s` pk / `663.4` avg, **`1,058,163` out tok**, `2.50 MB` HTML, `16.00M` swap (`+0.00M` Δ); 6 lanes hit `16,384` tok cap; `14/14` interactive tour worlds (`0` JS errors) |
 
-> **Wave 3 Verification, Torture & Apple Silicon Thermal Proof:**
-> - **Zero-Loss & Exact `CED=0` Proof (`kld_natural_128.py` + `standard_bench.py`):** `kld128_wave3_final` vs `kld128_wave3_lossless` is **`mean_KL = 0.000000`, `max_KL = 0.000000`, `top1 = 100.00%`, `top5 = 100.00%` (bit-identical)**. Against the 16-probe exact `CED=0` oracle (`kld16_exact_ced0.json`), Wave 3's `CED=256` replay **halved** true exact KL error vs Wave 2's `CED=128` (`0.011753 → 0.005900`, `3.2×` lower max KL `0.0522 → 0.0162`). Wave 3 RULER `16K–128K` **`16/16 (100%)`** multi-needle + `4/4` multi-hop QA, **`PPL = 1.0698`** (exact match to W2), `6/6` JSON, `4/4` Tools, `6/6` Spot, `4096`-tok degeneration `rep16 = 0.0` PASS, and `tool_audit --thinking-both` **`7/7 PASS`** (`0` DSML leaks).
-> - **Ugly-Concurrency Diverse-Expert (`bench_ugly_diverse.py`, `c=3, 17, 33, 60, 84, 120`, 128 distinct prompts / 8 domains):** **`100% PASS`** (`hard_fail=False`, `0` errors, `0` leaks, `312.4 GiB` max wired, `0.00M` swap; `c=120`: **`485.3`** OFF / **`470.2`** `low` [`+7.2%` vs W2 `438.8`]).
-> - **`10,000`-Client Adversarial Chaos Torture (`tests/chaos_10k.py`, `c=128`, `--seed 20261217`, `2h 42m`):** **`10,000 / 10,000 OK`** (`0` failed, `0` 5xx/crash, `0` KV bleeds across `2,201` Ticket-ID checks, `0` schema violations across `1,824` JSON/tool calls, `0` DSML leaks, `0` `somaxconn` fails across `832` burst floods, `0` saved replays, **`0` `[admission] held`** — down from `1,143`!). Processed **`22.76M` prompt tokens @ `2,338.2 tok/s`** (`+22.8%` vs W2 `1,903.7`), while cutting overall **`p99` TTFT `3.29×`** (`253.0s → 76.8s`) and `kv_isolation_ticket` **`p99` `3.64×`** (`278.0s → 76.4s`). Peak wired RAM **`320.0 GiB`** (`<= 380 GiB`, `~178 GiB` OS headroom), `+450.9 MiB <= 512 MiB` active delta, **`0.00M` swap growth** (macOS reclaimed `8.00 MiB` of pre-existing idle OS swap from earlier `zig build test`: `23.56M → 15.56M`, `delta_mb = 0.0`).
-> - **Live Apple Silicon `IOReport`/`SMC`/`HID` Thermals:** During the **2.0h Wave 3 IQ Fast Gate (`7,007s` @ `98.88%` GPU busy)**, GPU averaged `134.6 W` (`157.8 W` p90 pre-cap, `308.6 W` system median / `363.9 W` pk), peak `86.26 °C` HID die (`94.94 °C` TVDG), `2,512 rpm` fans (`69%`), `10.92%` CLTM P9. During the **2.7h `10,000`-client `99.68%`-busy chaos torture (`9,561s`)**, GPU sustained **`174.5 W` mean (`215.0 W` p90 pre-cap / `183.8 W` capped, `335.9 W` system median / `374.0 W` pk)**, `87.62 °C` HID die (`96.75 °C` TVDG), `2,512 rpm` fans, **`48.6%` CLTM P9** (less throttling than W2's `58.4%` P10 despite `+15.4 W` higher mean GPU draw).
-
----
-
-## 92-World MAX SLO Voxel Race (`c=92` Matrix · Single Desktop Cube · 552B MoE)
-
-![92-World Voxel Race Contact Sheet](assets/voxel-race/hyperion-dsv41-1214-w3-92w-maxslo-contact-sheet-2k.jpg)
+> **Wave 4 Verification, Torture & Apple Silicon Thermal Proof (`results/wave4/`):**
+> - **Same-Commit Fidelity & `encoding.py` Parity:** Against `w4_kld128_pure_gold.json` (`2aee3de`), Wave 4 primary passes `< 0.002` with **`mean_prefix_kl = 0.001620`** (`0.000401` @ `4K`, `0.002839` @ `16K`, `p95 = 0.007086`, `max = 0.015436`, `top1 = 96.88%`, `top5 = 97.66%`), **`7/8` exact greedy texts**, **`8/8` first-token exact**, **`99.88%` token match rate**, and **`36/36` strict JSON byte-exact vs. Pure Gold**. `w4_encoding_parity.log`: `11/11` exact live token counts, `live_vision_prefix_cache` `198/214` reused, `live_premature_eos_guard` PASS. `tool_audit.py --thinking-both`: **`7/7 PASSED`** (`0` leaks).
+> - **RULER `16K–128K` & Ugly-Diverse (`c=3, 17, 33, 60, 84, 120`):** `16/16 (100%)` multi-needle + `4/4` multi-hop QA, `ppl = 1.0767`, `6/6` JSON, `4/4` tools, `6/6` spot checks, `4096`-tok degeneration `rep16 = 0.0` PASS. Ugly-diverse: **`100%` OK across all 12 rungs (`0` errors, `0` DSML leaks, `0` empty, `15.56M` swap `+0.00M` Δ; `c=120`: `495.3` OFF / `492.2` `low` — beating W3 `485.3`/`470.2`)**; strict `slo_pass` flag was `false` (`max_slo=0` / `hard_fail=true` on ITL/ps threshold).
+> - **`10,000`-Client Adversarial Chaos Torture (`c=128`, `seed=20261221`, `4h 05m`):** **`10,000 / 10,000 OK`** (`0` failed, `0` 5xx/crash, `0` cross-ticket bleeds, `0` schema/tool violations, `0` DSML leaks, `0` repetition/NaN fails, `0` `somaxconn` fails, `post_chaos_liveness_pass=true`, `peak_wired_gib=342.11 <= 380.0`, `22.74M` prompt tok @ `1,544.1 tok/s`, `p99 TTFT = 95.56s`). Honest strict-threshold flags: `zero_swap_usage=false` (`15.56M → 16.00M`, **`+0.44 MiB`**) and `zero_active_memory_leak=false` (`non_kv_active_delta = +938.63 MiB`, `kv_delta = +1,387.1 MiB`).
+> - **Live Apple Silicon `IOReport`/`SMC`/`HID` Thermals:** `5.0h` Tier-2 IQ v2 (`31,541` samples, `98.87%` GPU busy): **`147.58 W` mean GPU** (`165.46 W` p90 pre-cap / `154.71 W` capped, `318.6 W` pd0r med / `358.3 W` pk), `88.02 °C` die, `2,513 rpm` fans, **`54.83%` CLTM `P8`**. `4.1h` `10K` Chaos (`12,796` samples, `99.25%` GPU busy): **`165.91 W` mean GPU** (`204.36 W` p90 pre-cap / `176.76 W` capped, `371.8 W` pk), `87.78 °C` die, `2,510 rpm` fans, **`77.18%` CLTM `P8`**.
 
 ---
 
-## Wave 3 Engineering Breakthroughs (Wave 1 → Wave 2 → Wave 3 Progression)
+## Wave 3 vs. Wave 4 Comparison Card (4K Retina)
 
-| Metric | Wave 1 Baseline | Wave 2 Champion | Wave 3 Champion | W1 → W3 / W2 → W3 Gain |
-|---|---:|---:|---:|---:|
-| **MAX Goodput SLO (Thinking OFF)** | `c=8` · `166.9` (`1.35s`) | `c=88` · `1,335.3` (`0.95s`) | **`c=92` · `1,383.5` (`1.07s`)** *(spot `1,393.2` @ `0.96s`)* | **`11.5×` streams · `8.29×` W1 (`+3.6%` W2)** |
-| **MAX Goodput SLO (Effort `low`, `T=1.0`)** | Crashed `c>=24` | `c=36` · `550.2` (`1.02s`) | **`c=40` · `628.3` (`0.52s`)** | **`+14.2%` Goodput & `2.0×` lower p95 vs W2** |
-| **Peak Aggregate (OFF / `low`)** | `166.9` OFF | `1,500.2` / `876.9` | **`1,679.1` (`c=256`) / `1,058.9` (`c=192`)** | **`10.06×` W1 · `+11.9%` OFF / `+20.8%` `low` vs W2** |
-| **Warm `1M` Prefix Cache TTFT** | `215.85s` (miss) | `365.2 ms` (`2.43M/s`) | **`158.1 ms` OFF (`5.62M/s`) · `272.8 ms` `low`** | **`1,365×` W1 · `2.31×` faster vs W2** |
-| **Peak Cold Prefill (`64K`)** | `5,450` | `5,628.1` | **`5,652.0 tok/s` (`9.78s`)** | **New all-time cold peak** |
-| **Solo `c=1` `Code` (`low`) / `Agentic` (`low`/`max`)** | `82.1` / `62.4` | `98.0` / `118.2` / `104.4` | **`112.8` / `126.1` / `119.9`** | **`+15.1%` Code `low` · `+14.8%` Agentic `max`** |
-| **BBEH Extra Hard / LiveBench** | — | `82.17%` / `80.77%` (`230`/`150`) | **`84.35%` / `81.37%`** (`115`/`100` Fast Gate) | **`+2.18 pp` BBEH · `+0.60 pp` LiveBench** |
-| **92w MAX SLO Voxel Race** | — | `88w` in `27m 01s` (`1,231` pk) | **`92w` in `25m 50s` (`1,305.8` pk, `78/92` GL)** | **+4 worlds, `71s` faster, `+6.1%` peak** |
-| **`10K` Chaos `p99` TTFT & Admission Holds** | — | `253.0s` p99 (`278.0s` ticket) | **`76.8s` p99 (`76.4s` ticket) · `0` holds** | **`3.29×` lower p99 (`3.64×` ticket) · `1,143→0` holds** |
-| **Peak Wired RAM (`XNU Safety Law`)** | `327.0 GiB` | `318.3 GiB` | **`320.0 GiB`** (`178 GiB` free, `0.00M` Δswap) | **XNU-safe with `256` active slots** |
+![Wave 3 vs Wave 4 Comparison 4K Retina Card](assets/hyperion-m5u-wave3-vs-wave4-comparison-4k.png)
 
-### What Shipped in Wave 3 (4 Parallel Megacook Branches + 2 Chaos-Caught Scheduler Fixes)
-1. **`256`-Slot Iterative Batched Prefill + Zero-Copy `verify_group_packed` (`mlx-serve` `run.zig`, `prefill_rows.zig`, `step.zig`, `dspark.zig`):** Lifted `MAX_BATCH_ROWS` `128 → 256` and `GROUP_MAX_TOKENS` `8192 → 16384`, replaced recursive `Group.arrive` with O(1)-stack two-phase `prefillGroupedIterative` (`stage()` + `flush()`), added zero-copy `verify_group_packed`, and fixed sampled group draft collapse — pushing OFF peak aggregate to **`1,679.1 tok/s` (`c=256`, `+11.9%`)**, Effort `low` MAX SLO to **`c=40 @ 628.3 tok/s` (`+14.2%`, `2.0×` lower p95 TTFT)**, and Effort `low` peak to **`1,058.9 tok/s` (`c=192`, `+20.8%`)**.
-2. **`158.1 ms` Warm `1M` Prefix Cache (`2.31×` Faster) & `CED=256` Replay (`nvfp4_ds41/src/ds41/deepseek_v41.zig`):** Decoupled `SNAP_SLICE_SLACK = 128` (`ring_cap = 272`) and tracked exact `win_floor`/`ring_hi` across snapshots so `sliceSnap` restores `1M` cached contexts without rewind (**`365.2 → 158.1 ms` OFF = `5.62M tok/s`**, **`461.0 → 272.8 ms` `low` = `3.25M tok/s`**). Replaying `CED=256` rows into decoder/DSpark rings halved true exact `CED=0` KL error vs Wave 2 (`0.011753 → 0.005900`) and lifted `BBEH Extra Hard` `+2.18 pp` (`84.35%`) and `LiveBench` `+0.60 pp` (`81.37%`).
-3. **`<= 16.0 KiB` Apple10 Solo Attention + GPU Batched Sampled Markov (`dec_attn_tile.metal`, `attn_dec_body.metal`, `markov_step.metal`, `markov.zig`):** Cut solo `dec_attn_tile` static TGEM `22.98 → 12.74 KiB` and `attn_split`/`attn_decode` `16.45 → 4.16 KiB` (`0-ULP` exact, restoring `2-TG/core` Apple10 occupancy), upgraded batched attention to exact `0+1+...+7` sequential order, and added GPU batched sampled Markov (`KL=0.000000`), jumping `c=1` `Code` `low` **`+15.1%`** (`98.0 → 112.8 tok/s`), `Agentic` `max` **`+14.8%`** (`104.4 → 119.9`), and `Chat` `low` **`+8.4%`** (`83.3 → 90.3`).
-4. **16× Batched Lossless MXFP8 `wo_a` + `<= 16.0 KiB` `BK=32` MoE + Inline Tile-Scan (`deepseek_v41.zig`, `gather.zig`, `pf_route_scan.metal`, `moe_act.metal`):** Enabled `16`-span (`M=4096`) `wo_a` batching on pure lossless MXFP8 (`0-ULP` exact), locked `stagedPlan` to `BK=32` (`10.0 KiB <= 16.0 KiB` TGEM across every `M_e`), added inline `pf_route_scan` tile emission, and vectorized `bfloat4` `moe_act` — hitting **`5,652.0 tok/s` cold prefill @ 64K**.
-5. **Chaos-Caught `PromiseLedger` Leak Fix + 3-Tier `selectTickPrefills` Scheduler (`mlx-serve` `runtime/loop.zig`, `finish.zig`, `admission/pending.zig`, `step.zig`):** Torturing Wave 3 at `c=128` caught and permanently fixed (with 5 new unit tests) two real upstream scheduler bugs: (a) decode-cancel & boundary-finish `PromiseLedger` leaks plus `N×` grouped prefill over-billing (`1,143 → 0` `[admission] held` stalls), and (b) monolithic `COLD_PREFILL_TICK_CAP = 16` FIFO slicing (`~450K`-token ticks) starving `1K–4K` non-streaming tickets. Replacing blind FIFO slicing with 3-tier `selectTickPrefills` (`COLD_PREFILL_TICK_TOKENS = 16384`, `MEDIUM_TAIL_LIMIT = 8192`, `30s`/`120s` anti-starvation) drove `10,000/10,000 OK` (`0` errors) while slashing `p99` TTFT **`3.29×`** (`253.0s → 76.8s`) and raising chaos prompt throughput `+22.8%` (`2,338.2 tok/s`).
+## 88-World MAX SLO Voxel Race (`c=88` Matrix · Single Desktop Cube · 552B MoE)
+
+![88-World Voxel Race Contact Sheet Wave 4](assets/voxel-race/hyperion-dsv41-1214-w4-88w-maxslo-contact-sheet-2k.jpg)
 
 ---
 
-## Reproducible Champion Launch Command (Wave 3)
+## Dual-Mode Same-Commit Verification (`2aee3de`: Pure-Precision Gold vs. Wave 4 Primary)
 
-- **`mlx-serve` (`ReleaseFast`):** `sha256 8585a7089a0e6ff279f446ccba27481540a7f6247e7968da92a1842157e5f4c4`
-- **`nvfp4_ds41.dylib` plugin:** `sha256 c61d9196b430132cfb4b74051deff29307cbb72e6b5d9fcd01b7ad912d3cbda7`
+| Metric (`OFF`, `T=0.0`) | Pure-Precision Gold (`HEAD8=0, CED=off, PRUNE=0`) | Wave 4 Primary Speed Mode | Delta / Proof |
+|---|---:|---:|---|
+| **`4K` Cold Prefill** (`3,412t`) | `1,811.0 tok/s` (`1.88s`) | **`2,011.0 tok/s`** (`1.70s`) | **`+11.0%`** |
+| **`16K` Cold Prefill** (`13,793t`) | `2,386.4 tok/s` (`5.78s`) | **`4,184.1 tok/s`** (`3.30s`) | **`+75.3%`** (`low` `5,294.5` = `2.22×`) |
+| **`64K` Cold Prefill** (`55,476t`) | `2,662.2 tok/s` (`20.84s`) | **`5,005.5 tok/s`** (`11.08s`) | **`+88.0%`** (`low` `5,415.4` = `2.03×`) |
+| **`c=1` / `c=64` / `c=88` OFF** | `126.5` / `1,025.3` (`0.93s`) / `1,346.9` (`1.05s`) | **`132.7`** / **`1,161.9`** (`0.67s`) / `1,340.6` (`0.97s`) | `+4.9%` `c=1` · **`+13.3%` `c=64`** · `-8%` p95 `c=88` |
+| **KLD-128 vs. Pure Gold** | Reference (`0.000000`) | **`0.001620`** (`0.000401` @ `4K`, `0.002839` @ `16K`) | **`PASS < 0.002`** (`96.88%` top-1, `97.66%` top-5) |
+| **8-Prompt Greedy / 36-Turn JSON** | Reference (`8/8` / `36/36`) | **`7/8` exact · `8/8` 1st-tok · `99.88%` · `36/36` JSON** | 1-token diff on `g02_math_proof` pos 128 |
+
+## Wave 1 → Wave 3 → Wave 4 Progression
+
+| Metric | Wave 1 Baseline | Wave 3 (`465ecb0`) | Wave 4 (`2aee3de`) | Delta (vs W3 · vs W1) |
+|---|---:|---:|---:|---|
+| **MAX Goodput SLO (OFF)** | `c=8` · `166.9` (`1.35s`) | `c=92` · `1,383.5` (`1.07s`) | `c=88` · `1,340.6` (`0.97s`) | `-3.1%` · **`8.03×` W1** |
+| **MAX Goodput SLO (`low`, `T=1.0`)** | Crashed `c>=24` | `c=40` · `628.3` (`0.52s`) | **`c=40` · `670.3` (`0.57s`)** | **`+6.7%` ★** |
+| **Peak Aggregate (`OFF` / `low`)** | `166.9` OFF | `1,679.1` / `1,058.9` | `1,643.4` / **`1,101.1`** | `-2.1%` / **`+4.0%` ★** · **`9.85×` W1** |
+| **`c=1` `low` (`bench_concurrency`)** | — | `98.1 tok/s` | **`119.5 tok/s`** | **`+21.8%` ★** |
+| **Decode @ `1M` Depth (`low`)** | — | `75.15 tok/s` | **`97.73 tok/s`** | **`+30.0%` ★** |
+| **Frontier IQ v2 (10P, `1,638` items)** | — | `88.00` `[W2 carry]` / `85.27` FG | **`89.15` [W4 fresh]** | **`+1.15 pp` vs W2 ★** |
+| **OpenLLMs IQ v1 (7P, `1,108` items)** | `89.24` | `91.96` `[W2 carry]` | **`92.20` [W4 fresh]** | **`+0.24 pp` · `+2.96 pp` W1** |
+| **AIME 25+26 (`60`) / GPQA (`198`)** | `98.34%` / `88.89%` | `98.34%` / `92.93%` `[W2]` | **`100.00% (60/60)` / `93.94%`** | **`+1.66 pp` / `+1.01 pp` ★** |
+| **HumanEval-164 / IFEval Strict** | `99.39%` / `97.95%` | `98.78%` [W3] / `97.12%` [W2] | **`99.39%` / `98.36%`** | **`+0.61 pp` / `+1.24 pp` ★** |
+| **1M Warm Cache TTFT** | `215.85s` (miss) | **`0.158s`** | `12.36s` | *Regression (W5 target)* |
+
+---
+
+## Reproducible Wave 4 Launch Command
+
+- **`mlx-serve` (`ReleaseFast`):** `sha256 36e4832ef3c0a8263d451fb913e0ce046aebe22b3a0fc9e0d09b2f96e3ae4a9b`
+- **`nvfp4_ds41.dylib` plugin:** `sha256 922093ef776c385e55b1032557a277c2741e1faadb0aa6b355b54e4f77e6d4b8`
 
 ```bash
 ulimit -n 16384
-NVFP4_DS41_ENGRAM_RESIDENT=0 \
-NVFP4_DS41_ENGRAM_LRU_MB=49152 \
-NVFP4_DS41_PRECISION=lossless \
-NVFP4_DS41_HEAD8=1 \
-NVFP4_DS41_PF_INT8=0 \
-NVFP4_DS41_PF_W4A8_MOE=0 \
-NVFP4_DS41_PRECOMPILED_GRAPH=all \
-NVFP4_DS41_DRAFT_ALPHA=0.7 \
-TNX_GEMM_NO_DEAD_TG=1 \
-~/tools/mlx-serve/zig-out/bin/mlx-serve \
-  --serve --host 127.0.0.1 --port 8080 \
-  --model ~/models/hyperion--DeepSeek-V4.1-Flash-1214-lossless \
-  --no-vision --no-pld --max-concurrent 256 --warmup-full
+./scripts/launch_dsv41_wave4.sh
 ```
 
----
-
-## Wave 4 Staging Artifacts (BETA — Not Benchmarked Yet)
-
-> [!CAUTION]
-> **Status: BETA / Unbenchmarked.** The Wave 4 files currently on `main` (`scripts/launch_dsv41_wave4.sh`, `scripts/dspark_self_distill.py`, `bench/adaptive_iq_proxy.py`, `tests/test_encoding_parity.py`, `tests/test_adaptive_iq_proxy.py`, `tests/test_dspark_self_distill.py`) were pushed prior to running the full benchmark suite. Do **not** treat them as benchmarked or production-verified; use the **Wave 3** launch command above for verified results until Wave 4 benchmarks are completed.
+To run the **Same-Commit Pure-Precision Exact-Routing Gold** baseline:
+```bash
+ulimit -n 16384
+NVFP4_DS41_HEAD8=0 NVFP4_DS41_HEAD8_RESCORE=0 \
+NVFP4_DS41_CED_MIN_SKIP=999999999 NVFP4_DS41_CED_PYRAMID=0 \
+NVFP4_DS41_PF_IDX_PRUNE=0 NVFP4_DS41_LONG_TOPK=0 \
+NVFP4_DS41_PF_IDX_TOPK_SCHED=off NVFP4_DS41_PF_INT8=0 \
+NVFP4_DS41_PF_W4A8_MOE=0 NVFP4_DS41_PF_ROUTER_BF16=0 \
+./scripts/launch_dsv41_wave4.sh
+```
 
 ## Credits
 - Model: [`deepseek-ai/DeepSeek-V4.1-Flash-1214`](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) (MIT)

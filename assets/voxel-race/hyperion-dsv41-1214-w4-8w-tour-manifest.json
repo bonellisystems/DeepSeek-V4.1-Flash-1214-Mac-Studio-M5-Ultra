@@ -1,0 +1,111 @@
+{
+  "runName": "hyperion-dsv41-1214-w4-8w",
+  "totalWorlds": 8,
+  "okWorlds": 7,
+  "renderedNonBlank": 7,
+  "wallSeconds": 383.3,
+  "peakAggTps": 376.5,
+  "avgAggTps": 232.6,
+  "totalOutputTokens": 89148,
+  "videoEncoder": "h264_videotoolbox",
+  "socialMp4": {
+    "file": "assets/voxel-race/hyperion-dsv41-1214-w4-8w-1080p60-x-ready.mp4",
+    "durationSec": 128,
+    "sizeMb": 238.98,
+    "act1Sec": 53,
+    "act2Sec": 63,
+    "act3Sec": 12,
+    "speedupFactor": 7.99
+  },
+  "master1xMp4": {
+    "file": "assets/voxel-race/hyperion-dsv41-1214-w4-8w-master-1x-1080p60.mp4",
+    "durationSec": 465,
+    "sizeMb": 306.21
+  },
+  "visitedWorlds": [
+    {
+      "lane": 1,
+      "world": "medieval-castle",
+      "title": "Medieval Castle",
+      "role": "FULL TOUR · RICH WEBGL",
+      "outputTokens": 11352,
+      "jsErrors": 0,
+      "fps": 25.6,
+      "drawCallsPerFrame": 6,
+      "uiButtonsFound": 0,
+      "uiButtonClicked": null
+    },
+    {
+      "lane": 2,
+      "world": "mediterranean-harbor",
+      "title": "Mediterranean Harbor",
+      "role": "FULL TOUR · RICH WEBGL",
+      "outputTokens": 8573,
+      "jsErrors": 0,
+      "fps": 7.7,
+      "drawCallsPerFrame": 15556,
+      "uiButtonsFound": 0,
+      "uiButtonClicked": null
+    },
+    {
+      "lane": 3,
+      "world": "floating-sky-island",
+      "title": "Floating Sky Island",
+      "role": "FULL TOUR · RICH WEBGL",
+      "outputTokens": 12212,
+      "jsErrors": 0,
+      "fps": 5.7,
+      "drawCallsPerFrame": 2283,
+      "uiButtonsFound": 3,
+      "uiButtonClicked": "Auto Orbit"
+    },
+    {
+      "lane": 5,
+      "world": "jungle-temple",
+      "title": "Jungle Temple",
+      "role": "FULL TOUR · RICH WEBGL",
+      "outputTokens": 10461,
+      "jsErrors": 0,
+      "fps": 21.3,
+      "drawCallsPerFrame": 122,
+      "uiButtonsFound": 2,
+      "uiButtonClicked": "Auto-Orbit: On"
+    },
+    {
+      "lane": 6,
+      "world": "treehouse-village",
+      "title": "Treehouse Village",
+      "role": "FULL TOUR · RICH WEBGL",
+      "outputTokens": 13250,
+      "jsErrors": 0,
+      "fps": 37,
+      "drawCallsPerFrame": 222,
+      "uiButtonsFound": 1,
+      "uiButtonClicked": "AUTO-ORBIT: ON"
+    },
+    {
+      "lane": 7,
+      "world": "cyberpunk-alley",
+      "title": "Cyberpunk Alley",
+      "role": "FULL TOUR · RICH WEBGL",
+      "outputTokens": 6253,
+      "jsErrors": 0,
+      "fps": 8.2,
+      "drawCallsPerFrame": 1243,
+      "uiButtonsFound": 0,
+      "uiButtonClicked": null
+    },
+    {
+      "lane": 8,
+      "world": "alpine-village",
+      "title": "Alpine Village",
+      "role": "FULL TOUR · RICH WEBGL",
+      "outputTokens": 10663,
+      "jsErrors": 0,
+      "fps": 22.5,
+      "drawCallsPerFrame": 188,
+      "uiButtonsFound": 0,
+      "uiButtonClicked": null
+    }
+  ]
+}

@@ -1,0 +1,225 @@
+{
+  "arm": "primary",
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "timestamp": "2026-12-21T02:18:16-0600",
+  "valid_exact": 36,
+  "total": 36,
+  "turns": [
+    {
+      "turn": 1,
+      "raw": "{\"turn\":1,\"status\":\"pending\",\"category\":\"compute\",\"score\":7,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 2,
+      "raw": "{\"turn\":2,\"status\":\"verified\",\"category\":\"memory\",\"score\":14,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 3,
+      "raw": "{\"turn\":3,\"status\":\"flagged\",\"category\":\"io\",\"score\":21,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 4,
+      "raw": "{\"turn\":4,\"status\":\"pending\",\"category\":\"routing\",\"score\":28,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 5,
+      "raw": "{\"turn\":5,\"status\":\"verified\",\"category\":\"compute\",\"score\":35,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 6,
+      "raw": "{\"turn\":6,\"status\":\"flagged\",\"category\":\"memory\",\"score\":42,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 7,
+      "raw": "{\"turn\":7,\"status\":\"pending\",\"category\":\"io\",\"score\":49,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 8,
+      "raw": "{\"turn\":8,\"status\":\"verified\",\"category\":\"routing\",\"score\":56,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 9,
+      "raw": "{\"turn\":9,\"status\":\"flagged\",\"category\":\"compute\",\"score\":63,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 10,
+      "raw": "{\"turn\":10,\"status\":\"pending\",\"category\":\"memory\",\"score\":70,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 11,
+      "raw": "{\"turn\":11,\"status\":\"verified\",\"category\":\"io\",\"score\":77,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 12,
+      "raw": "{\"turn\":12,\"status\":\"flagged\",\"category\":\"routing\",\"score\":84,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 13,
+      "raw": "{\"turn\":13,\"status\":\"pending\",\"category\":\"compute\",\"score\":91,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 14,
+      "raw": "{\"turn\":14,\"status\":\"verified\",\"category\":\"memory\",\"score\":98,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 15,
+      "raw": "{\"turn\":15,\"status\":\"flagged\",\"category\":\"io\",\"score\":4,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 16,
+      "raw": "{\"turn\":16,\"status\":\"pending\",\"category\":\"routing\",\"score\":11,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 17,
+      "raw": "{\"turn\":17,\"status\":\"verified\",\"category\":\"compute\",\"score\":18,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 18,
+      "raw": "{\"turn\":18,\"status\":\"flagged\",\"category\":\"memory\",\"score\":25,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 19,
+      "raw": "{\"turn\":19,\"status\":\"pending\",\"category\":\"io\",\"score\":32,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 20,
+      "raw": "{\"turn\":20,\"status\":\"verified\",\"category\":\"routing\",\"score\":39,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 21,
+      "raw": "{\"turn\":21,\"status\":\"flagged\",\"category\":\"compute\",\"score\":46,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 22,
+      "raw": "{\"turn\":22,\"status\":\"pending\",\"category\":\"memory\",\"score\":53,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 23,
+      "raw": "{\"turn\":23,\"status\":\"verified\",\"category\":\"io\",\"score\":60,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 24,
+      "raw": "{\"turn\":24,\"status\":\"flagged\",\"category\":\"routing\",\"score\":67,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 25,
+      "raw": "{\"turn\":25,\"status\":\"pending\",\"category\":\"compute\",\"score\":74,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 26,
+      "raw": "{\"turn\":26,\"status\":\"verified\",\"category\":\"memory\",\"score\":81,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 27,
+      "raw": "{\"turn\":27,\"status\":\"flagged\",\"category\":\"io\",\"score\":88,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 28,
+      "raw": "{\"turn\":28,\"status\":\"pending\",\"category\":\"routing\",\"score\":95,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 29,
+      "raw": "{\"turn\":29,\"status\":\"verified\",\"category\":\"compute\",\"score\":1,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 30,
+      "raw": "{\"turn\":30,\"status\":\"flagged\",\"category\":\"memory\",\"score\":8,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 31,
+      "raw": "{\"turn\":31,\"status\":\"pending\",\"category\":\"io\",\"score\":15,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 32,
+      "raw": "{\"turn\":32,\"status\":\"verified\",\"category\":\"routing\",\"score\":22,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 33,
+      "raw": "{\"turn\":33,\"status\":\"flagged\",\"category\":\"compute\",\"score\":29,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 34,
+      "raw": "{\"turn\":34,\"status\":\"pending\",\"category\":\"memory\",\"score\":36,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 35,
+      "raw": "{\"turn\":35,\"status\":\"verified\",\"category\":\"io\",\"score\":43,\"ok\":true}",
+      "parsed_ok": true,
+      "exact_ok": true
+    },
+    {
+      "turn": 36,
+      "raw": "{\"turn\":36,\"status\":\"flagged\",\"category\":\"routing\",\"score\":50,\"ok\":false}",
+      "parsed_ok": true,
+      "exact_ok": true
+    }
+  ]
+}

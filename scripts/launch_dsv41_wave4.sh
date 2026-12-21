@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# [BETA — NOT BENCHMARKED YET]
-# Status: Experimental Wave 4 launch script (unit/smoke-checked only; full benchmarks pending).
-# For fully benchmarked numbers, use the Wave 3 launch command in README.md.
-# Wave 4 Zero-Loss Superintelligence + Speed Launch Script
-# Model: deepseek-ai/DeepSeek-V4.1-Flash-1214 (100% unmodified stock weights)
+# Wave 4 Verified Superintelligence + Speed Launch Script (commit 2aee3de)
+# Model: deepseek-ai/DeepSeek-V4.1-Flash-1214 (100% unmodified stock weights, 0 FT)
+# Runtime: HEAD8_RESCORE<=32 + BF16 wide head, CED>=4K Pyramid, PF_IDX_PRUNE, TOPK_SCHED, DRAFT_ALPHA=0.7
 # Hardware: Apple Mac Studio M5 Ultra (512 GiB Unified Memory, 1.2 TB/s, 80-core Apple10 NAX)
 set -euo pipefail
 

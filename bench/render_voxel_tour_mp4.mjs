@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bonelli Systems — Wave 3 Dual-Video & Full-Screen 1920x1080 Interactive 3D Voxel Tour Producer
+ * Bonelli Systems — Wave 4 Dual-Video & Full-Screen 1920x1080 Interactive 3D Voxel Tour Producer
  *
  * Produces BOTH mandatory MP4 deliverables from a saved ciru-ai/voxel-race run directory:
  *   1. Master 1x Real-Time Archive MP4 (<runName>-master-1x-1080p60.mp4):
@@ -14,6 +14,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn, execFileSync } from 'node:child_process';
@@ -377,7 +378,7 @@ async function renderAct2InteractiveTour(results, tourWorlds, baseUrl, outMp4Pat
                 <span style="font-size:12px;font-weight:800;letter-spacing:0.08em;padding:3px 9px;border-radius:6px;background:rgba(110,193,226,0.16);border:1px solid rgba(110,193,226,0.45);color:#99D9F2;">${m.role} (${m.rank})</span>
               </div>
               <div style="font-size:13.5px;color:#C2CEDE;margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
-                DeepSeek-V4.1-Flash-1214 (552B) · M5 Ultra Wave 3 · ${m.tokens} out tok · Built in ${m.sec} · Peak ${m.peakTps} tok/s
+                DeepSeek-V4.1-Flash-1214 (552B) · M5 Ultra Wave 4 · ${m.tokens} out tok · Built in ${m.sec} · Peak ${m.peakTps} tok/s
               </div>
             </div>
           </div>
@@ -557,7 +558,7 @@ function buildMatrixAndScorecardHtml(results, sheetUrl, baseUrl) {
 
       ctx.font = '600 16px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillStyle = '#C2CEDE';
-      ctx.fillText('DeepSeek-V4.1-Flash-1214 (552B Stock Lossless) · Wave 3 · 80-Core Apple10 NAX · 0.00M Swap · Bonelli Systems', 32, 76);
+      ctx.fillText('DeepSeek-V4.1-Flash-1214 (552B Stock Checkpoint) · Wave 4 · 80-Core Apple10 NAX · 0.00M Swap · Bonelli Systems', 32, 76);
 
       // Phase pill
       ctx.font = '800 13px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -653,7 +654,7 @@ function buildMatrixAndScorecardHtml(results, sheetUrl, baseUrl) {
 
       ctx.font = '600 19px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillStyle = '#C2CEDE';
-      ctx.fillText('DeepSeek-V4.1-Flash-1214 (552B Stock Lossless) · Single Apple Mac Studio M5 Ultra (512 GiB · 1.2 TB/s) · Wave 3 · Bonelli Systems', cx + 56, cy + 122);
+      ctx.fillText('DeepSeek-V4.1-Flash-1214 (552B Stock Checkpoint) · Single Apple Mac Studio M5 Ultra (512 GiB · 1.2 TB/s) · Wave 4 · Bonelli Systems', cx + 56, cy + 122);
 
       const cards = [
         { val: D.okWorlds + '/' + D.totalWorlds, sub: D.renderedNonBlank + '/' + D.totalWorlds + ' RICH WEBGL WORLDS BUILT', col: '#E7CA70' },
@@ -674,7 +675,7 @@ function buildMatrixAndScorecardHtml(results, sheetUrl, baseUrl) {
       const tx = cx + 56, ty = cy + 348, tw2 = cw - 112;
       ctx.font = '800 22px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillStyle = '#E7CA70';
-      ctx.fillText('VERIFIED WAVE 3 TELEMETRY · DEEPSEEK-V4.1-FLASH-1214 (552B) ON M5 ULTRA', tx, ty);
+      ctx.fillText('VERIFIED WAVE 4 TELEMETRY · DEEPSEEK-V4.1-FLASH-1214 (552B) ON M5 ULTRA', tx, ty);
 
       const cols = [
         { label: 'Run / Benchmark', x: tx + 18, align: 'left' },
@@ -693,9 +694,9 @@ function buildMatrixAndScorecardHtml(results, sheetUrl, baseUrl) {
 
       const tableRows = [
         { hi: true, vals: ['This Voxel Race (' + D.totalWorlds + ' Parallel Agents)', 'none · T=1.0', D.totalWorlds + 'w', D.okWorlds + '/' + D.totalWorlds, fmtMinSec(D.wallSeconds), fmtInt(D.avgAggTps) + ' t/s', fmtInt(D.peakAggTps) + ' t/s', (D.totalOutputTokens / 1e6).toFixed(2) + 'M tok'] },
-        { hi: false, vals: ['Wave 3 MAX Goodput SLO (Thinking OFF)', 'T=0 DSpark', 'c=92 SLO', '92/92 OK', '1.07s p95', '15.04 t/s/u', '1,384 t/s', '318 GiB'] },
-        { hi: false, vals: ['Wave 3 MAX Goodput SLO (Effort low)', 'T=1 Gumbel', 'c=40 SLO', '40/40 OK', '0.52s p95', '15.71 t/s/u', '628 t/s', '315 GiB'] },
-        { hi: false, vals: ['Wave 3 Peak Saturation (c=256 / 1M)', 'Lossless', 'c=256', '256/256', '158ms 1M', '5.62M t/s', '1,679 t/s', '320 GiB'] },
+        { hi: false, vals: ['Wave 4 MAX Goodput SLO (Thinking OFF)', 'T=0 DSpark', 'c=88 SLO', '88/88 OK', '0.97s p95', '15.23 t/s/u', '1,341 t/s', '0.00M swap'] },
+        { hi: false, vals: ['Wave 4 MAX Goodput SLO (Effort low)', 'T=1 Gumbel', 'c=40 SLO', '40/40 OK', '0.57s p95', '16.76 t/s/u', '670 t/s', '0.00M swap'] },
+        { hi: false, vals: ['Wave 4 Peak Saturation (c=256)', '2aee3de', 'c=256', '256/256', '3.89s p95', '6.42 t/s/u', '1,643 t/s', '0.00M swap'] },
       ];
       let ry = ty + 68;
       for (const r of tableRows) {

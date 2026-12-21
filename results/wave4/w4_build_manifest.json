@@ -1,0 +1,14 @@
+{
+  "timestamp": "2026-12-21T01:28:11-0600",
+  "hyperion_commit": "2aee3de63a34df138e0a8ff5bbbf1a888871e186",
+  "hyperion_commit_short": "2aee3de",
+  "mlx_serve_sha256": "36e4832ef3c0a8263d451fb913e0ce046aebe22b3a0fc9e0d09b2f96e3ae4a9b",
+  "nvfp4_ds41_sha256": "922093ef776c385e55b1032557a277c2741e1faadb0aa6b355b54e4f77e6d4b8",
+  "nvfp4_ds41_build_sha256": "922093ef776c385e55b1032557a277c2741e1faadb0aa6b355b54e4f77e6d4b8",
+  "changes": [
+    "head_rescore.zig: RESCORE_MAX_ROWS=32",
+    "deepseek_v41.zig: headLogits R>32 uses direct exact BF16 NAX matmul (m.head_exact); R<=32 uses HEAD8 + Top-128 exact BF16 rescore",
+    "deepseek_v41.zig: engramEarlyBatched gates held-RAM MADV_WILLNEED to states.len==1",
+    "launch_dsv41_wave4.sh: DECODE_CB_OPS=0, BATCHED_ROUTER_TILED=0, DRAFT_ENGRAM_PREFETCH=0, NVFP4_DS41_DRAFT_ALPHA=0.7, MLX_SERVE_DRAFT_ALPHA=1.0, MLX_SERVE_SAMPLED_ADAPTIVE_DRAFT=0, ENGRAM_HOLD_LAYERS=1, ENGRAM_LRU_MB=32768"
+  ]
+}
