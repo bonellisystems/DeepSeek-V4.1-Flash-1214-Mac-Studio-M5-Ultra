@@ -1,0 +1,135 @@
+{
+  "schema": "openllms-card/v3",
+  "header": {
+    "model": "DEEPSEEK-V4.1-1214",
+    "rig": "MAC STUDIO M5 ULTRA",
+    "wave": "WAVE 5",
+    "engine_badge": "MLX-SERVE · 638B6D9",
+    "subtitle": "512 GiB · 1.2 TB/s · 80-Core Apple10 NAX · Stock 552B (0 FT) · HEAD8_RESCORE<=32, CED>=4K Pyr, PRUNE=0, PF_INT8=0, 24G PC, 48G LRU",
+    "pills": [
+      { "value": "347.2 GiB Wired", "label": "PEAK · 0.00M SWAP", "tone": "cyan" },
+      { "value": "KL 0.001613", "label": "7/8 EXACT · 99.88%", "tone": "green" },
+      { "value": "89.28 v2 · 91.91 v1", "label": "W5 1,638 · 0 ERR", "tone": "amber" }
+    ]
+  },
+  "top_kpis": {
+    "max_slo": {
+      "title": "MAX GOODPUT SLO",
+      "value": "92",
+      "unit": "OFF · 40 low",
+      "badge": "1,397 / 1,652 PK",
+      "subline": "OFF c=92 15.19/u (0.56s) · low c=40 640.9 (0.52s) · 0 err",
+      "tone": "green"
+    },
+    "cold_prefill": {
+      "title": "COLD PREFILL (4K → 1M)",
+      "value": "5,442",
+      "unit": "t/s @ 32K",
+      "badge": "LOW · 226MS 1M W",
+      "subline": "64K 5.41K · 128K 5.31K · 1M 4.19K (+20.2%) · 226/266ms w",
+      "tone": "cyan"
+    },
+    "solo_decode": {
+      "title": "SOLO DECODE (C=1 LOW)",
+      "value": "124.4",
+      "unit": "Ag · 104.5 Code",
+      "badge": "UNIFORM LOW · T=1",
+      "subline": "95.3 JSON · 88.7 Chat · 71.8 Prose · 74.3/77.7 @ 1M",
+      "tone": "purple"
+    },
+    "iq_and_vulcan": {
+      "title": "FRONTIER IQ v2 (W5)",
+      "value": "89.28",
+      "unit": "v2 · 91.91 v1",
+      "badge": "W5 1,638 · RECORD",
+      "subline": "60/60 AIME · 98.8% HE · 92.4% GPQA · 91.0% MMLU · 83% BB",
+      "tone": "amber"
+    }
+  },
+  "speed_column": {
+    "title": "GOODPUT SLO & PREFILL (552B)",
+    "subtitle": "p95 < 2.0s · >= 15 t/s/u · 0 err",
+    "slo_ladder": [
+      { "conc": "c=8 OFF", "agg_tps": "360.5", "per_stream": "45.06", "p95_ttft": "0.20s", "mem_or_kv": "T=0.0", "status": "PASS" },
+      { "conc": "c=32 OFF", "agg_tps": "800.7", "per_stream": "25.02", "p95_ttft": "0.34s", "mem_or_kv": "T=0.0", "status": "PASS" },
+      { "conc": "c=64 OFF", "agg_tps": "1,105.6", "per_stream": "17.27", "p95_ttft": "0.58s", "mem_or_kv": "T=0.0", "status": "PASS" },
+      { "conc": "c=92 OFF", "agg_tps": "1,397.1", "per_stream": "15.19", "p95_ttft": "0.56s", "mem_or_kv": "T=0.0", "status": "MAX SLO" },
+      { "conc": "c=256 OFF", "agg_tps": "1,652.3", "per_stream": "6.45", "p95_ttft": "3.44s", "mem_or_kv": "T=0.0", "status": "PEAK 1.65K" },
+      { "conc": "c=40 low", "agg_tps": "640.9", "per_stream": "16.02", "p95_ttft": "0.52s", "mem_or_kv": "T=1.0", "status": "MAX LOW" },
+      { "conc": "c=192 low", "agg_tps": "1,113.5", "per_stream": "5.80", "p95_ttft": "3.60s", "mem_or_kv": "T=1.0", "status": "PEAK LOW" }
+    ],
+    "prefill_ladder": [
+      { "depth": "16K / 32K", "tok_s": "5.29K / 5.44K", "note": "2.62s / 5.08s · 103/106ms warm" },
+      { "depth": "64K", "tok_s": "5,406 t/s", "note": "10.23s · 108ms w · OFF 4.85K" },
+      { "depth": "128K", "tok_s": "5,312 t/s", "note": "20.89s · 113ms w · OFF 4.85K" },
+      { "depth": "256K / 512K", "tok_s": "5.11K / 4.77K", "note": "43.4s / 93.0s · 124/160ms warm" },
+      { "depth": "1M (887K)", "tok_s": "4,188 t/s", "note": "211.8s · 266ms w · OFF 4.07K/226ms" }
+    ],
+    "solo_workloads": {
+      "JSON": { "val": "95.3", "sub": "85.1 OFF" },
+      "CODE": { "val": "104.5", "sub": "120.2 OFF" },
+      "AGENTIC": { "val": "124.4", "sub": "144w OFF" },
+      "THINK": { "val": "88.7", "sub": "chat low" },
+      "PROSE": { "val": "71.8", "sub": "64.0 OFF" }
+    },
+    "roofline": [
+      { "label": "WIRED RAM", "value": "347.2 GiB", "sub": "pk chaos · 0.00M swap" },
+      { "label": "92W VOXEL", "value": "23m 50s", "sub": "90/92 · 80 GL · 1,397 pk" },
+      { "label": "7.1H THERM", "value": "39.6% P8", "sub": "143W · 86.3°C · 0 err" }
+    ]
+  },
+  "intelligence_column": {
+    "title": "FRONTIER IQ v2 (FRESH W5 · 1,638)",
+    "subtitle": "Stock Weights · d=1 · high · 0 Err",
+    "pillars": [
+      { "name": "BBEH Extra Hard", "pct": 83.04, "tag": "W5 191/230", "detail": "+2.61 pp vs W4 · 0 err" },
+      { "name": "LiveBench", "pct": 92.39, "tag": "W5 150", "detail": "100% Reas & Lang · 93% Math" },
+      { "name": "MuSR Deductive", "pct": 74.00, "tag": "W5 111/150", "detail": "76% MM · 62% OP · 84% TA" },
+      { "name": "AIME 25+26", "pct": 100.00, "tag": "W5 60/60", "detail": "30/30 AIME25 · 30/30 AIME26" },
+      { "name": "GPQA Diamond", "pct": 92.42, "tag": "W5 183/198", "detail": "Graduate STEM · 0 err" },
+      { "name": "APPS-Competition", "pct": 83.33, "tag": "W5 25/30", "detail": "64K cap · flat vs W4" },
+      { "name": "IFEval Strict", "pct": 98.15, "tag": "W5 200", "detail": "97.0% prompt · 98.07% inst" },
+      { "name": "MMLU-Pro", "pct": 91.00, "tag": "W5 182/200", "detail": "14 subj · +1.50 pp vs W4" },
+      { "name": "BFCL v3 Tools", "pct": 79.69, "tag": "W5 204/256", "detail": "0 DSML leaks · 7/7 tool_audit" }
+    ],
+    "voxel_race": {
+      "standard_8w": "8/8 · 6m10s · 367 pk",
+      "mega": "92W 90/92 · 23m50s · 1,397 pk"
+    },
+    "modes": [
+      { "label": "TIER-2 IQ v2", "value": "89.28", "sub": "10P · RECORD", "tone": "amber" },
+      { "label": "OPENLLMS v1", "value": "91.91", "sub": "7P · 1,108 · 0e", "tone": "cyan" },
+      { "label": "HUMANEVAL", "value": "98.78%", "sub": "162/164 · 157 t/s", "tone": "green" },
+      { "label": "KL vs PURE", "value": "0.00161", "sub": "7/8 · 99.88%", "tone": "purple" }
+    ]
+  },
+  "engine_column": {
+    "title": "WAVE 5 STACK & FIDELITY",
+    "subtitle": "Apple10 Metal 4.1 · Dual-h17",
+    "kernel_wins": [
+      { "title": "1M WARM & PRUNE=0", "metric": "226ms · 54.8×", "detail": "24G/64e PC · +17.4%/+20.2% 1M cold PF", "tone": "green" },
+      { "title": "C=92 SLO & SIGTERM", "metric": "1,397 · 0 MlxErr", "detail": "drainNvmeSpill · -43% p95 · 48G LRU + 8G KVC", "tone": "cyan" },
+      { "title": "13-ARM INT8 AUDIT", "metric": "PF_INT8=0 KEPT", "detail": "All 13 INT8 PF arms KL 0.010-0.028 > 0.0041", "tone": "purple" },
+      { "title": "92W VOXEL & 10K", "metric": "1,397 pk · 0.00M", "detail": "80/92 rich GL (+12) · Chaos -28.4m · Ugly PASS", "tone": "amber" }
+    ],
+    "verification_gates": [
+      { "label": "KL vs W5 Pure Gold (128p)", "value": "0.001613 PASS", "tone": "green" },
+      { "label": "Greedy 8p / JSON-36 vs Pure", "value": "7/8 · 99.88% · 36/36", "tone": "green" },
+      { "label": "OpenAI + Anthropic tool_audit", "value": "7 / 7 (0 leaks)", "tone": "green" },
+      { "label": "10K Chaos (c=128 · 3.6h)", "value": "10,000/10K · 0.00M sw", "tone": "cyan" },
+      { "label": "RULER 16-128K / Ugly c=3..120", "value": "16/16 MN · PASS", "tone": "cyan" },
+      { "label": "IOReport/SMC (7h IQ / 3.6h 10K)", "value": "39.6% / 69.8% P8", "tone": "amber" }
+    ],
+    "platform_note": "Stock 1214 552B + 196.6B Engram + 14.2B DSpark (0 FT). Clean 0-MlxError SIGTERM across 6 phases. Chaos: 0.00M swap (+0.00M delta), +6,635M non-KV delta (24G PC + 48G LRU + 8G KVC).",
+    "bottom_badges": [
+      { "value": "92 / 40", "label": "1,397 · 641", "tone": "green" },
+      { "value": "5.44K PF", "label": "226ms 1M warm", "tone": "cyan" },
+      { "value": "89.28 v2", "label": "NEW RECORD", "tone": "amber" },
+      { "value": "60/60 AIME", "label": "91% MMLU · 83%BB", "tone": "purple" }
+    ]
+  },
+  "footer": {
+    "left": "Standard: github.com/bonellisystems/openllms-bench · Repo: github.com/bonellisystems/DeepSeek-V4.1-Flash-1214-Mac-Studio-M5-Ultra",
+    "right": "mlx-serve aae21a1 (745d7665) + nvfp4_ds41 6fd0ddb (fe4b2709) @ 638b6d9"
+  }
+}

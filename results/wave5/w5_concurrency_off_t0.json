@@ -1,0 +1,242 @@
+{
+  "schema": "openllms-concurrency-slo/2.2",
+  "backends": [
+    "http://127.0.0.1:8080"
+  ],
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "max_tokens": 256,
+  "thinking": "off",
+  "temperature": 0.0,
+  "slo_gate": {
+    "p95_ttft_s_lt": 2.0,
+    "per_stream_wall_ge": 15.0
+  },
+  "summary": {
+    "max_slo_concurrency": 92,
+    "max_slo_agg_tok_s": 1397.1,
+    "max_slo_per_stream_tok_s": 15.19,
+    "max_slo_p95_ttft_s": 0.558,
+    "peak_agg_concurrency": 256,
+    "peak_agg_tok_s": 1652.3,
+    "cliff_concurrency": 96,
+    "passed_above_failure": []
+  },
+  "rows": [
+    {
+      "concurrency": 1,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 1,
+      "ok": 1,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 256,
+      "wall_s": 1.99,
+      "agg_tok_s": 128.4,
+      "per_stream_wall_tok_s": 128.39,
+      "per_stream_dec_tok_s": 139.01,
+      "p50_ttft_s": 0.159,
+      "p95_ttft_s": 0.159,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 2,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 2,
+      "ok": 2,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 512,
+      "wall_s": 3.76,
+      "agg_tok_s": 136.1,
+      "per_stream_wall_tok_s": 68.06,
+      "per_stream_dec_tok_s": 69.77,
+      "p50_ttft_s": 0.103,
+      "p95_ttft_s": 0.179,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 4,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 4,
+      "ok": 4,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 1024,
+      "wall_s": 4.19,
+      "agg_tok_s": 244.2,
+      "per_stream_wall_tok_s": 61.05,
+      "per_stream_dec_tok_s": 62.87,
+      "p50_ttft_s": 0.125,
+      "p95_ttft_s": 0.125,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 8,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 8,
+      "ok": 8,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 2048,
+      "wall_s": 5.68,
+      "agg_tok_s": 360.5,
+      "per_stream_wall_tok_s": 45.06,
+      "per_stream_dec_tok_s": 47.8,
+      "p50_ttft_s": 0.204,
+      "p95_ttft_s": 0.204,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 16,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 16,
+      "ok": 16,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 4096,
+      "wall_s": 7.45,
+      "agg_tok_s": 550.0,
+      "per_stream_wall_tok_s": 34.37,
+      "per_stream_dec_tok_s": 36.35,
+      "p50_ttft_s": 0.262,
+      "p95_ttft_s": 0.263,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 32,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 32,
+      "ok": 32,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 8192,
+      "wall_s": 10.23,
+      "agg_tok_s": 800.7,
+      "per_stream_wall_tok_s": 25.02,
+      "per_stream_dec_tok_s": 26.31,
+      "p50_ttft_s": 0.338,
+      "p95_ttft_s": 0.339,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 64,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 64,
+      "ok": 64,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 16384,
+      "wall_s": 14.82,
+      "agg_tok_s": 1105.6,
+      "per_stream_wall_tok_s": 17.28,
+      "per_stream_dec_tok_s": 18.42,
+      "p50_ttft_s": 0.582,
+      "p95_ttft_s": 0.583,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 88,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 88,
+      "ok": 88,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 22528,
+      "wall_s": 16.43,
+      "agg_tok_s": 1371.3,
+      "per_stream_wall_tok_s": 15.58,
+      "per_stream_dec_tok_s": 16.61,
+      "p50_ttft_s": 0.539,
+      "p95_ttft_s": 0.541,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 92,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 92,
+      "ok": 92,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 23552,
+      "wall_s": 16.86,
+      "agg_tok_s": 1397.1,
+      "per_stream_wall_tok_s": 15.19,
+      "per_stream_dec_tok_s": 16.17,
+      "p50_ttft_s": 0.557,
+      "p95_ttft_s": 0.558,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 96,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 96,
+      "ok": 96,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 24576,
+      "wall_s": 17.36,
+      "agg_tok_s": 1415.7,
+      "per_stream_wall_tok_s": 14.75,
+      "per_stream_dec_tok_s": 15.73,
+      "p50_ttft_s": 0.616,
+      "p95_ttft_s": 0.618,
+      "slo_pass": false
+    },
+    {
+      "concurrency": 128,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 128,
+      "ok": 128,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 32768,
+      "wall_s": 21.86,
+      "agg_tok_s": 1498.7,
+      "per_stream_wall_tok_s": 11.71,
+      "per_stream_dec_tok_s": 12.63,
+      "p50_ttft_s": 1.019,
+      "p95_ttft_s": 1.02,
+      "slo_pass": false
+    },
+    {
+      "concurrency": 256,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 256,
+      "ok": 256,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 65536,
+      "wall_s": 39.66,
+      "agg_tok_s": 1652.3,
+      "per_stream_wall_tok_s": 6.45,
+      "per_stream_dec_tok_s": 7.05,
+      "p50_ttft_s": 2.432,
+      "p95_ttft_s": 3.436,
+      "slo_pass": false
+    }
+  ]
+}

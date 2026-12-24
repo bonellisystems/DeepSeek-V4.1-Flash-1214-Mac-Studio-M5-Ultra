@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Mega Voxel Race runner + Contact Sheet + 1080p60 X-Ready MP4 Renderer for DeepSeek-V4.1-Flash-1214 (552B MoE).
-// Runs N concurrent ciru-ai/voxel-race agents (8w standard or 36w/88w MAX SLO)
+// Runs N concurrent ciru-ai/voxel-race agents (8w standard or 36w/92w MAX SLO)
 // against mlx-serve + nvfp4_ds41 on Mac Studio M5 Ultra (512 GiB · 1.2 TB/s), meters exact token/tool/wall telemetry
 // through a localhost HTTP proxy, captures every rendered 3D WebGL world via Playwright Metal WebGL,
 // composites a high-res PNG contact sheet, and renders a 1080p60 X-ready MP4 featuring a 45s 1x real-time
@@ -55,7 +55,7 @@ const maxTurns = Number(getArg('--max-turns', '10'));
 const maxTokens = Number(getArg('--max-tokens', '16384'));
 const temperature = getArg('--temperature', '1.0');
 const spawnStaggerMs = Number(getArg('--spawn-stagger-ms', '40'));
-const quantLabel = getArg('--quant-label', 'DeepSeek-V4.1-Flash-1214 (552B MoE) · Stock Lossless Pack · Wave 4 · 1× M5 Ultra (512 GiB)');
+const quantLabel = getArg('--quant-label', 'DeepSeek-V4.1-Flash-1214 (552B MoE) · Stock Unmodified Checkpoint · Wave 5 · 1× M5 Ultra (512 GiB)');
 const outDir = path.resolve(getArg('--out-dir', path.join(HOME, 'project-hyperion-m5', 'assets', 'voxel-race')));
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const runName = getArg('--name', `hyperion-dsv41-1214-m5u-${totalWorlds}w-${stamp}`);
@@ -746,8 +746,8 @@ async function renderContactSheet(results, outPngPath) {
     </div>
     <div class="grid">${tilesHtml}</div>
     <div class="ftr">
-      <div>ciru-ai/voxel-race · <b>${results.totalWorlds} Parallel Agents</b> (Wave 4 · 552B MoE · c=40 low / c=88 OFF MAX SLO) · ${fmtInt(results.totalToolCalls)} tool calls · ${(results.totalHtmlBytes / (1024 * 1024)).toFixed(2)} MB HTML · 0.00M swap</div>
-      <div>bonellisystems · <b>DeepSeek-V4.1-Flash-1214 (NVFP4-Lossless)</b> · Single Mac Studio M5 Ultra (512 GiB)</div>
+      <div>ciru-ai/voxel-race · <b>${results.totalWorlds} Parallel Agents</b> (Wave 5 · 552B MoE · c=40 low / c=92 OFF MAX SLO) · ${fmtInt(results.totalToolCalls)} tool calls · ${(results.totalHtmlBytes / (1024 * 1024)).toFixed(2)} MB HTML · 0.00M swap</div>
+      <div>bonellisystems · <b>DeepSeek-V4.1-Flash-1214 (Stock 552B · 638b6d9)</b> · Single Mac Studio M5 Ultra (512 GiB)</div>
     </div>
   </div></body></html>`;
 
@@ -1153,7 +1153,7 @@ async function renderSocialMp4(results, sheetPngPath, outMp4Path) {
 
       const rows = [
         ['Concurrent Worlds', D.okWorlds + ' / ' + D.totalWorlds + ' OK', '#4ff2a8'],
-        ['Model & Pack', '552B MoE NVFP4-Lossless', '#54d6ff'],
+        ['Model & Pack', '552B MoE Stock NVFP4', '#54d6ff'],
         ['Total Wall Time', fmtMinSec(D.wallSeconds), '#ffffff'],
         ['Peak Aggregate', fmtInt(D.peakAggTps) + ' tok/s', '#a88bff'],
         ['End-to-End Avg', fmtInt(D.avgAggTps) + ' tok/s', '#4ff2a8'],
@@ -1207,7 +1207,7 @@ async function renderSocialMp4(results, sheetPngPath, outMp4Path) {
       ctx.font = '600 20px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillStyle = '#8fa1bc';
       ctx.fillText(
-        'DeepSeek-V4.1-Flash-1214 (552B MoE · Stock Checkpoint · Wave 4) · Single Apple Mac Studio M5 Ultra (512 GiB · 1.2 TB/s · mlx-serve + nvfp4_ds41)',
+        'DeepSeek-V4.1-Flash-1214 (552B MoE · Stock Checkpoint · Wave 5) · Single Apple Mac Studio M5 Ultra (512 GiB · 1.2 TB/s · mlx-serve + nvfp4_ds41)',
         cx + 56, cy + 122,
       );
 
@@ -1240,7 +1240,7 @@ async function renderSocialMp4(results, sheetPngPath, outMp4Path) {
       const tx = cx + 56, ty = cy + 344, tw2 = cw - 112;
       ctx.font = '800 22px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillStyle = '#dce6f5';
-      ctx.fillText('VERIFIED DEEPSEEK-V4.1-FLASH-1214 (552B) M5 ULTRA WAVE 4 TELEMETRY (ciru-ai/voxel-race)', tx, ty);
+      ctx.fillText('VERIFIED DEEPSEEK-V4.1-FLASH-1214 (552B) M5 ULTRA WAVE 5 TELEMETRY (ciru-ai/voxel-race)', tx, ty);
 
       const cols = [
         { label: 'Milestone / Run', x: tx + 18, align: 'left' },
@@ -1278,15 +1278,15 @@ async function renderSocialMp4(results, sheetPngPath, outMp4Path) {
         },
         {
           hi: false,
-          vals: ['Wave 4 MAX Goodput SLO (Thinking OFF)', 'T=0.0 DSpark', 'c=88 SLO', '88/88 OK', '0.97s p95', '15.23 t/s/u', '1,341 t/s', '0.00M swap'],
+          vals: ['Wave 5 MAX Goodput SLO (Thinking OFF)', 'T=0.0 DSpark', 'c=92 SLO', '92/92 OK', '0.56s p95', '15.19 t/s/u', '1,397 t/s', '0.00M swap'],
         },
         {
           hi: false,
-          vals: ['Wave 4 MAX Goodput SLO (Effort low)', 'T=1.0 Gumbel', 'c=40 SLO', '40/40 OK', '0.57s p95', '16.76 t/s/u', '670 t/s', '0.00M swap'],
+          vals: ['Wave 5 MAX Goodput SLO (Effort low)', 'T=1.0 Gumbel', 'c=40 SLO', '40/40 OK', '0.52s p95', '16.02 t/s/u', '641 t/s', '0.00M swap'],
         },
         {
           hi: false,
-          vals: ['Wave 4 Peak Saturation (c=256)', '2aee3de', 'c=256', '256/256', '3.89s p95', '6.42 t/s/u', '1,643 t/s', '0.00M swap'],
+          vals: ['Wave 5 Peak Saturation (c=256)', '638b6d9', 'c=256', '256/256', '3.44s p95', '6.45 t/s/u', '1,652 t/s', '0.00M swap'],
         },
       ];
 

@@ -1,0 +1,84 @@
+{
+  "timestamp": "2026-12-23T08:44:59-0600",
+  "mean_prefix_kl": 0.0016133574480408763,
+  "median_kl": 0.0006855317245076588,
+  "p95_kl": 0.006242904830421021,
+  "max_kl": 0.014191306803035212,
+  "top1_agree_pct": 96.09375,
+  "top5_overlap_pct": 97.65625,
+  "mean_kl_4k": 0.0004013041153102599,
+  "mean_kl_16k": 0.0028254107807714926,
+  "exact_texts": 7,
+  "exact_texts_total": 8,
+  "first_token_exact": 8,
+  "token_match_rate_pct": 99.88,
+  "json36_primary_valid": 36,
+  "json36_pure_valid": 36,
+  "json36_byte_exact_vs_pure": 36,
+  "per_prompt": [
+    {
+      "id": "g01_quicksort",
+      "exact_text": true,
+      "first_token_exact": true,
+      "matched_tokens": 91,
+      "total_tokens": 91,
+      "token_match_rate_pct": 100.0
+    },
+    {
+      "id": "g02_math_proof",
+      "exact_text": false,
+      "first_token_exact": true,
+      "matched_tokens": 127,
+      "total_tokens": 128,
+      "token_match_rate_pct": 99.22
+    },
+    {
+      "id": "g03_sql_window",
+      "exact_text": true,
+      "first_token_exact": true,
+      "matched_tokens": 128,
+      "total_tokens": 128,
+      "token_match_rate_pct": 100.0
+    },
+    {
+      "id": "g04_rust_lru",
+      "exact_text": true,
+      "first_token_exact": true,
+      "matched_tokens": 128,
+      "total_tokens": 128,
+      "token_match_rate_pct": 100.0
+    },
+    {
+      "id": "g05_systems_dram",
+      "exact_text": true,
+      "first_token_exact": true,
+      "matched_tokens": 89,
+      "total_tokens": 89,
+      "token_match_rate_pct": 100.0
+    },
+    {
+      "id": "g06_json_schema",
+      "exact_text": true,
+      "first_token_exact": true,
+      "matched_tokens": 28,
+      "total_tokens": 28,
+      "token_match_rate_pct": 100.0
+    },
+    {
+      "id": "g07_algo_dp",
+      "exact_text": true,
+      "first_token_exact": true,
+      "matched_tokens": 128,
+      "total_tokens": 128,
+      "token_match_rate_pct": 100.0
+    },
+    {
+      "id": "g08_networking",
+      "exact_text": true,
+      "first_token_exact": true,
+      "matched_tokens": 128,
+      "total_tokens": 128,
+      "token_match_rate_pct": 100.0
+    }
+  ]
+}

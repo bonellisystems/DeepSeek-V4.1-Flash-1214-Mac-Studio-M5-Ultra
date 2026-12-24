@@ -1,0 +1,98 @@
+{
+  "schema": "openllms-concurrency-slo/2.2",
+  "backends": [
+    "http://127.0.0.1:8080"
+  ],
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "max_tokens": 256,
+  "thinking": "off",
+  "temperature": 0.0,
+  "slo_gate": {
+    "p95_ttft_s_lt": 2.0,
+    "per_stream_wall_ge": 15.0
+  },
+  "summary": {
+    "max_slo_concurrency": 92,
+    "max_slo_agg_tok_s": 1403.7,
+    "max_slo_per_stream_tok_s": 15.26,
+    "max_slo_p95_ttft_s": 0.605,
+    "peak_agg_concurrency": 92,
+    "peak_agg_tok_s": 1403.7,
+    "cliff_concurrency": null,
+    "passed_above_failure": []
+  },
+  "rows": [
+    {
+      "concurrency": 1,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 1,
+      "ok": 1,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 256,
+      "wall_s": 2.02,
+      "agg_tok_s": 126.9,
+      "per_stream_wall_tok_s": 126.95,
+      "per_stream_dec_tok_s": 135.91,
+      "p50_ttft_s": 0.14,
+      "p95_ttft_s": 0.14,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 64,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 64,
+      "ok": 64,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 16384,
+      "wall_s": 15.44,
+      "agg_tok_s": 1061.4,
+      "per_stream_wall_tok_s": 16.58,
+      "per_stream_dec_tok_s": 18.3,
+      "p50_ttft_s": 0.911,
+      "p95_ttft_s": 0.912,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 88,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 88,
+      "ok": 88,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 22528,
+      "wall_s": 16.46,
+      "agg_tok_s": 1368.9,
+      "per_stream_wall_tok_s": 15.56,
+      "per_stream_dec_tok_s": 16.77,
+      "p50_ttft_s": 0.694,
+      "p95_ttft_s": 0.695,
+      "slo_pass": true
+    },
+    {
+      "concurrency": 92,
+      "served_models": [
+        "hyperion--DeepSeek-V4.1-Flash-1214-lossless"
+      ],
+      "peak_client_requests": 92,
+      "ok": 92,
+      "errors": 0,
+      "end_stop": 0,
+      "total_tokens": 23552,
+      "wall_s": 16.78,
+      "agg_tok_s": 1403.7,
+      "per_stream_wall_tok_s": 15.26,
+      "per_stream_dec_tok_s": 16.31,
+      "p50_ttft_s": 0.603,
+      "p95_ttft_s": 0.605,
+      "slo_pass": true
+    }
+  ]
+}

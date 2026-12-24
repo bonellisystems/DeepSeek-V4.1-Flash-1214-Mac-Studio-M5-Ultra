@@ -1,0 +1,969 @@
+{
+  "schema": "openllms-iq-standard/2.0",
+  "id": "mac-studio-m5-ultra-ds1214-w5-iq-v2-t2",
+  "machine_id": "mac-studio-m5-ultra",
+  "date": "2026-12-23",
+  "started_at": "2026-12-23T15:19:35Z",
+  "finished_at": "2026-12-23T22:33:15Z",
+  "tier": 2,
+  "seed": 20261202,
+  "model": "hyperion--DeepSeek-V4.1-Flash-1214-lossless",
+  "label": "ds1214-w5-iq-v2",
+  "pack": "Stock 1214 NVFP4 (Wave 5 \u00b7 ENGRAM_KVC 8G + LRU 48G + PRUNE=0)",
+  "engine": "mlx-serve 745d766582b6 + nvfp4_ds41 fe4b27092868 (Wave 5)",
+  "effort": "high",
+  "harness": "inspect_ai 0.3.297 + inspect_evals 0.30.0",
+  "serving_config": {
+    "concurrency": 16,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "max_tokens": 65536,
+    "timeout_s": 1800,
+    "stream": true,
+    "stream_idle_timeout_s": 600
+  },
+  "summary": {
+    "composite_index": 90.8,
+    "n_pillars": 10,
+    "n_samples": 1638,
+    "humaneval_rush_score_pct": 98.78,
+    "humaneval_rush_wall_s": 673.0,
+    "humaneval_rush_tps": 156.9,
+    "wall_clock_s": 26020.23,
+    "overall_comp_tps": 150.2,
+    "prompt_tokens": 850503,
+    "completion_tokens": 3907644,
+    "reasoning_tokens": 3643757,
+    "avg_completion_tokens": 2385.6,
+    "total_tokens": 4758147,
+    "dsml_leaks": 0,
+    "dsml_leak_rate_pct": 0.0,
+    "empty_replies": 0,
+    "truncations": 0,
+    "token_limit_kills": 0,
+    "sample_errors": 18
+  },
+  "pillars": {
+    "humaneval_rush": {
+      "pillar": "Coding + Rush",
+      "score_pct": 98.78,
+      "n": 164,
+      "wall_clock_s": 673.0,
+      "components": [
+        "humaneval_rush"
+      ]
+    },
+    "apps_competition": {
+      "pillar": "Hard Coding",
+      "score_pct": 95.65,
+      "n": 30,
+      "wall_clock_s": 11574.0,
+      "components": [
+        "apps_competition"
+      ]
+    },
+    "aime_25_26": {
+      "pillar": "Competition Math",
+      "score_pct": 100.0,
+      "n": 60,
+      "wall_clock_s": 6449.0,
+      "components": [
+        "aime2025",
+        "aime2026"
+      ]
+    },
+    "gpqa_diamond": {
+      "pillar": "Graduate STEM",
+      "score_pct": 94.24,
+      "n": 198,
+      "wall_clock_s": 24415.0,
+      "components": [
+        "gpqa_diamond"
+      ]
+    },
+    "mmlu_pro": {
+      "pillar": "Broad Knowledge",
+      "score_pct": 91.0,
+      "n": 200,
+      "wall_clock_s": 21033.0,
+      "components": [
+        "mmlu_pro"
+      ]
+    },
+    "bfcl_v3": {
+      "pillar": "Tool Calling",
+      "score_pct": 79.69,
+      "n": 256,
+      "wall_clock_s": 21146.0,
+      "components": [
+        "bfcl_v3"
+      ]
+    },
+    "ifeval": {
+      "pillar": "Instruction Following",
+      "score_pct": 98.15,
+      "n": 200,
+      "wall_clock_s": 20583.0,
+      "components": [
+        "ifeval"
+      ]
+    },
+    "bbeh_extra_hard": {
+      "pillar": "Extra-Hard Reasoning",
+      "score_pct": 83.41,
+      "n": 230,
+      "wall_clock_s": 25344.0,
+      "components": [
+        "bbeh_extra_hard"
+      ]
+    },
+    "livebench": {
+      "pillar": "LiveBench Contamination-Free",
+      "score_pct": 93.06,
+      "n": 150,
+      "wall_clock_s": 20688.0,
+      "components": [
+        "livebench"
+      ]
+    },
+    "musr_deductive": {
+      "pillar": "Multi-Step Deduction",
+      "score_pct": 74.0,
+      "n": 150,
+      "wall_clock_s": 10389.0,
+      "components": [
+        "musr_murder_mysteries",
+        "musr_object_placements",
+        "musr_team_allocation"
+      ]
+    }
+  },
+  "benchmarks": [
+    {
+      "id": "humaneval_rush",
+      "pillar": "Coding + Rush",
+      "pillar_group": "humaneval_rush",
+      "name": "HumanEval-164 Rush",
+      "status": "success",
+      "n_target": 164,
+      "n_scored": 164,
+      "score_pct": 98.78,
+      "stderr_pct": 0.86,
+      "wall_clock_s": 673.0,
+      "agg_completion_tps": 156.9,
+      "prompt_tokens": 31503,
+      "completion_tokens": 105581,
+      "reasoning_tokens": 93878,
+      "avg_completion_tokens": 643.8,
+      "total_tokens": 137084,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 98.78,
+        "verify.accuracy": 98.78,
+        "stderr": 0.86,
+        "verify.stderr": 0.86
+      }
+    },
+    {
+      "id": "apps_competition",
+      "pillar": "Hard Coding",
+      "pillar_group": "apps_competition",
+      "name": "APPS Competition (30)",
+      "status": "success",
+      "n_target": 30,
+      "n_scored": 30,
+      "score_pct": 95.65,
+      "stderr_pct": 4.35,
+      "wall_clock_s": 11574.0,
+      "agg_completion_tps": 16.5,
+      "prompt_tokens": 23556,
+      "completion_tokens": 191261,
+      "reasoning_tokens": 180559,
+      "avg_completion_tokens": 6375.4,
+      "total_tokens": 214817,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 7,
+      "metrics": {
+        "accuracy": 95.65,
+        "verify.accuracy": 95.65,
+        "stderr": 4.35,
+        "verify.stderr": 4.35
+      }
+    },
+    {
+      "id": "aime2025",
+      "pillar": "Competition Math",
+      "pillar_group": "aime_25_26",
+      "name": "AIME 2025 (30)",
+      "status": "success",
+      "n_target": 30,
+      "n_scored": 30,
+      "score_pct": 100.0,
+      "stderr_pct": 0.0,
+      "wall_clock_s": 5614.0,
+      "agg_completion_tps": 26.9,
+      "prompt_tokens": 8563,
+      "completion_tokens": 151177,
+      "reasoning_tokens": 137509,
+      "avg_completion_tokens": 5039.2,
+      "total_tokens": 159740,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 100.0,
+        "aime_scorer.accuracy": 100.0,
+        "stderr": 0.0,
+        "aime_scorer.stderr": 0.0
+      }
+    },
+    {
+      "id": "aime2026",
+      "pillar": "Competition Math",
+      "pillar_group": "aime_25_26",
+      "name": "AIME 2026 (30)",
+      "status": "success",
+      "n_target": 30,
+      "n_scored": 30,
+      "score_pct": 100.0,
+      "stderr_pct": 0.0,
+      "wall_clock_s": 6449.0,
+      "agg_completion_tps": 20.5,
+      "prompt_tokens": 6737,
+      "completion_tokens": 132407,
+      "reasoning_tokens": 119336,
+      "avg_completion_tokens": 4413.6,
+      "total_tokens": 139144,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 1,
+      "metrics": {
+        "accuracy": 100.0,
+        "aime_scorer.accuracy": 100.0,
+        "stderr": 0.0,
+        "aime_scorer.stderr": 0.0
+      }
+    },
+    {
+      "id": "gpqa_diamond",
+      "pillar": "Graduate STEM",
+      "pillar_group": "gpqa_diamond",
+      "name": "GPQA Diamond (198)",
+      "status": "success",
+      "n_target": 198,
+      "n_scored": 198,
+      "score_pct": 94.24,
+      "stderr_pct": 1.69,
+      "wall_clock_s": 24415.0,
+      "agg_completion_tps": 24.5,
+      "prompt_tokens": 52331,
+      "completion_tokens": 598873,
+      "reasoning_tokens": 575359,
+      "avg_completion_tokens": 3024.6,
+      "total_tokens": 651204,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 7,
+      "metrics": {
+        "accuracy": 94.24,
+        "choice.accuracy": 94.24,
+        "stderr": 1.69,
+        "choice.stderr": 1.69
+      }
+    },
+    {
+      "id": "mmlu_pro",
+      "pillar": "Broad Knowledge",
+      "pillar_group": "mmlu_pro",
+      "name": "MMLU-Pro (200 stratified)",
+      "status": "success",
+      "n_target": 200,
+      "n_scored": 200,
+      "score_pct": 91.0,
+      "stderr_pct": 2.03,
+      "wall_clock_s": 21033.0,
+      "agg_completion_tps": 9.7,
+      "prompt_tokens": 53440,
+      "completion_tokens": 203748,
+      "reasoning_tokens": 189825,
+      "avg_completion_tokens": 1018.7,
+      "total_tokens": 257188,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 91.0,
+        "choice.accuracy": 91.0,
+        "stderr": 2.03,
+        "choice.stderr": 2.03
+      },
+      "breakdown": {
+        "biology": {
+          "n": 15,
+          "correct": 15,
+          "pct": 100.0
+        },
+        "business": {
+          "n": 15,
+          "correct": 14,
+          "pct": 93.33
+        },
+        "chemistry": {
+          "n": 15,
+          "correct": 14,
+          "pct": 93.33
+        },
+        "computer science": {
+          "n": 15,
+          "correct": 12,
+          "pct": 80.0
+        },
+        "economics": {
+          "n": 14,
+          "correct": 14,
+          "pct": 100.0
+        },
+        "engineering": {
+          "n": 14,
+          "correct": 12,
+          "pct": 85.71
+        },
+        "health": {
+          "n": 14,
+          "correct": 12,
+          "pct": 85.71
+        },
+        "history": {
+          "n": 14,
+          "correct": 10,
+          "pct": 71.43
+        },
+        "law": {
+          "n": 14,
+          "correct": 14,
+          "pct": 100.0
+        },
+        "math": {
+          "n": 14,
+          "correct": 14,
+          "pct": 100.0
+        },
+        "other": {
+          "n": 14,
+          "correct": 13,
+          "pct": 92.86
+        },
+        "philosophy": {
+          "n": 14,
+          "correct": 12,
+          "pct": 85.71
+        },
+        "physics": {
+          "n": 14,
+          "correct": 14,
+          "pct": 100.0
+        },
+        "psychology": {
+          "n": 14,
+          "correct": 12,
+          "pct": 85.71
+        }
+      }
+    },
+    {
+      "id": "bfcl_v3",
+      "pillar": "Tool Calling",
+      "pillar_group": "bfcl_v3",
+      "name": "BFCL v3 (256 stratified)",
+      "status": "success",
+      "n_target": 256,
+      "n_scored": 256,
+      "score_pct": 79.69,
+      "stderr_pct": 2.52,
+      "wall_clock_s": 21146.0,
+      "agg_completion_tps": 2.7,
+      "prompt_tokens": 158180,
+      "completion_tokens": 57714,
+      "reasoning_tokens": 22620,
+      "avg_completion_tokens": 225.4,
+      "total_tokens": 215894,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 79.69,
+        "bfcl_scorer.accuracy": 79.69,
+        "stderr": 2.52,
+        "bfcl_scorer.stderr": 2.52,
+        "all": 79.69,
+        "bfcl_scorer.all": 79.69,
+        "irrelevance_acc": 74.29,
+        "bfcl_scorer.irrelevance_acc": 74.29,
+        "live_multiple_acc": 60.0,
+        "bfcl_scorer.live_multiple_acc": 60.0,
+        "live_parallel_acc": 81.25,
+        "bfcl_scorer.live_parallel_acc": 81.25,
+        "live_simple_acc": 82.35,
+        "bfcl_scorer.live_simple_acc": 82.35,
+        "multiple_acc": 85.29,
+        "bfcl_scorer.multiple_acc": 85.29,
+        "parallel_acc": 88.24,
+        "bfcl_scorer.parallel_acc": 88.24,
+        "parallel_multiple_acc": 79.41,
+        "bfcl_scorer.parallel_multiple_acc": 79.41,
+        "simple_python_acc": 88.24,
+        "bfcl_scorer.simple_python_acc": 88.24,
+        "all2": 2.52,
+        "bfcl_scorer.all2": 2.52,
+        "irrelevance_sterr": 7.5,
+        "bfcl_scorer.irrelevance_sterr": 7.5,
+        "live_multiple_sterr": 8.4,
+        "bfcl_scorer.live_multiple_sterr": 8.4,
+        "live_parallel_sterr": 10.08,
+        "bfcl_scorer.live_parallel_sterr": 10.08,
+        "live_simple_sterr": 6.64,
+        "bfcl_scorer.live_simple_sterr": 6.64,
+        "multiple_sterr": 6.17,
+        "bfcl_scorer.multiple_sterr": 6.17,
+        "parallel_sterr": 5.61,
+        "bfcl_scorer.parallel_sterr": 5.61,
+        "parallel_multiple_sterr": 7.04,
+        "bfcl_scorer.parallel_multiple_sterr": 7.04,
+        "simple_python_sterr": 5.61,
+        "bfcl_scorer.simple_python_sterr": 5.61
+      },
+      "breakdown": {
+        "irrelevance": {
+          "n": 35,
+          "correct": 26,
+          "pct": 74.29
+        },
+        "live_multiple": {
+          "n": 35,
+          "correct": 21,
+          "pct": 60.0
+        },
+        "live_parallel": {
+          "n": 16,
+          "correct": 13,
+          "pct": 81.25
+        },
+        "live_simple": {
+          "n": 34,
+          "correct": 28,
+          "pct": 82.35
+        },
+        "multiple": {
+          "n": 34,
+          "correct": 29,
+          "pct": 85.29
+        },
+        "parallel": {
+          "n": 34,
+          "correct": 30,
+          "pct": 88.24
+        },
+        "parallel_multiple": {
+          "n": 34,
+          "correct": 27,
+          "pct": 79.41
+        },
+        "simple_python": {
+          "n": 34,
+          "correct": 30,
+          "pct": 88.24
+        }
+      }
+    },
+    {
+      "id": "ifeval",
+      "pillar": "Instruction Following",
+      "pillar_group": "ifeval",
+      "name": "IFEval (200)",
+      "status": "success",
+      "n_target": 200,
+      "n_scored": 200,
+      "score_pct": 98.15,
+      "stderr_pct": 1.86,
+      "wall_clock_s": 20583.0,
+      "agg_completion_tps": 16.1,
+      "prompt_tokens": 15230,
+      "completion_tokens": 331478,
+      "reasoning_tokens": 251577,
+      "avg_completion_tokens": 1657.4,
+      "total_tokens": 346708,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "prompt_strict_acc": 97.0,
+        "instruction_following.prompt_strict_acc": 97.0,
+        "prompt_strict_stderr": 1.21,
+        "instruction_following.prompt_strict_stderr": 1.21,
+        "prompt_loose_acc": 98.5,
+        "instruction_following.prompt_loose_acc": 98.5,
+        "prompt_loose_stderr": 0.86,
+        "instruction_following.prompt_loose_stderr": 0.86,
+        "inst_strict_acc": 98.07,
+        "instruction_following.inst_strict_acc": 98.07,
+        "inst_strict_stderr": 0.77,
+        "instruction_following.inst_strict_stderr": 0.77,
+        "inst_loose_acc": 99.04,
+        "instruction_following.inst_loose_acc": 99.04,
+        "inst_loose_stderr": 0.55,
+        "instruction_following.inst_loose_stderr": 0.55,
+        "final_acc": 98.15,
+        "instruction_following.final_acc": 98.15,
+        "final_stderr": 1.86,
+        "instruction_following.final_stderr": 1.86
+      }
+    },
+    {
+      "id": "bbeh_extra_hard",
+      "pillar": "Extra-Hard Reasoning",
+      "pillar_group": "bbeh_extra_hard",
+      "name": "BBEH Extra Hard (230 stratified)",
+      "status": "success",
+      "n_target": 230,
+      "n_scored": 230,
+      "score_pct": 83.41,
+      "stderr_pct": null,
+      "wall_clock_s": 25344.0,
+      "agg_completion_tps": 56.0,
+      "prompt_tokens": 285019,
+      "completion_tokens": 1418838,
+      "reasoning_tokens": 1415647,
+      "avg_completion_tokens": 6168.9,
+      "total_tokens": 1703857,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 1,
+      "metrics": {
+        "accuracy": 83.41,
+        "bbeh_scorer.accuracy": 83.41
+      },
+      "breakdown": {
+        "boardgame qa": {
+          "n": 10,
+          "correct": 9,
+          "pct": 90.0
+        },
+        "boolean expressions": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "buggy tables": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "causal understanding": {
+          "n": 10,
+          "correct": 5,
+          "pct": 50.0
+        },
+        "disambiguation qa": {
+          "n": 10,
+          "correct": 9,
+          "pct": 90.0
+        },
+        "dyck languages": {
+          "n": 10,
+          "correct": 9,
+          "pct": 90.0
+        },
+        "geometric shapes": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "hyperbaton": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "linguini": {
+          "n": 10,
+          "correct": 7,
+          "pct": 70.0
+        },
+        "movie recommendation": {
+          "n": 10,
+          "correct": 9,
+          "pct": 90.0
+        },
+        "multistep arithmetic": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "nycc": {
+          "n": 10,
+          "correct": 2,
+          "pct": 20.0
+        },
+        "object counting": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "object properties": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "sarc triples": {
+          "n": 10,
+          "correct": 3,
+          "pct": 30.0
+        },
+        "shuffled objects": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "spatial reasoning": {
+          "n": 10,
+          "correct": 9,
+          "pct": 90.0
+        },
+        "sportqa": {
+          "n": 10,
+          "correct": 3,
+          "pct": 30.0
+        },
+        "temporal sequence": {
+          "n": 10,
+          "correct": 8,
+          "pct": 80.0
+        },
+        "time arithmetic": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "web of lies": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        },
+        "word sorting": {
+          "n": 10,
+          "correct": 8,
+          "pct": 80.0
+        },
+        "zebra puzzles": {
+          "n": 10,
+          "correct": 10,
+          "pct": 100.0
+        }
+      }
+    },
+    {
+      "id": "livebench",
+      "pillar": "LiveBench Contamination-Free",
+      "pillar_group": "livebench",
+      "name": "LiveBench (150 stratified)",
+      "status": "success",
+      "n_target": 150,
+      "n_scored": 150,
+      "score_pct": 93.06,
+      "stderr_pct": null,
+      "wall_clock_s": 20688.0,
+      "agg_completion_tps": 18.7,
+      "prompt_tokens": 59941,
+      "completion_tokens": 386989,
+      "reasoning_tokens": 356571,
+      "avg_completion_tokens": 2579.9,
+      "total_tokens": 446930,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 2,
+      "metrics": {
+        "data_analysis": 81.17,
+        "decide_scorer.data_analysis": 81.17,
+        "instruction_following": 91.11,
+        "decide_scorer.instruction_following": 91.11,
+        "language": 100.0,
+        "decide_scorer.language": 100.0,
+        "math": 93.0,
+        "decide_scorer.math": 93.0,
+        "reasoning": 100.0,
+        "decide_scorer.reasoning": 100.0,
+        "livebench": 93.06,
+        "decide_scorer.livebench": 93.06
+      },
+      "breakdown": {
+        "data_analysis": {
+          "n": 30,
+          "correct": 21,
+          "pct": 70.0
+        },
+        "instruction_following": {
+          "n": 30,
+          "correct": 27,
+          "pct": 90.0
+        },
+        "language": {
+          "n": 30,
+          "correct": 28,
+          "pct": 93.33
+        },
+        "math": {
+          "n": 30,
+          "correct": 27,
+          "pct": 90.0
+        },
+        "reasoning": {
+          "n": 30,
+          "correct": 30,
+          "pct": 100.0
+        }
+      }
+    },
+    {
+      "id": "musr_murder_mysteries",
+      "pillar": "Multi-Step Deduction",
+      "pillar_group": "musr_deductive",
+      "name": "MuSR Murder Mysteries (50)",
+      "status": "success",
+      "n_target": 50,
+      "n_scored": 50,
+      "score_pct": 76.0,
+      "stderr_pct": 6.1,
+      "wall_clock_s": 10389.0,
+      "agg_completion_tps": 17.4,
+      "prompt_tokens": 63977,
+      "completion_tokens": 181032,
+      "reasoning_tokens": 168884,
+      "avg_completion_tokens": 3620.6,
+      "total_tokens": 245009,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 76.0,
+        "choice.accuracy": 76.0,
+        "stderr": 6.1,
+        "choice.stderr": 6.1
+      }
+    },
+    {
+      "id": "musr_object_placements",
+      "pillar": "Multi-Step Deduction",
+      "pillar_group": "musr_deductive",
+      "name": "MuSR Object Placements (50)",
+      "status": "success",
+      "n_target": 50,
+      "n_scored": 50,
+      "score_pct": 62.0,
+      "stderr_pct": 6.93,
+      "wall_clock_s": 9304.0,
+      "agg_completion_tps": 7.7,
+      "prompt_tokens": 54657,
+      "completion_tokens": 71386,
+      "reasoning_tokens": 66283,
+      "avg_completion_tokens": 1427.7,
+      "total_tokens": 126043,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 62.0,
+        "choice.accuracy": 62.0,
+        "stderr": 6.93,
+        "choice.stderr": 6.93
+      }
+    },
+    {
+      "id": "musr_team_allocation",
+      "pillar": "Multi-Step Deduction",
+      "pillar_group": "musr_deductive",
+      "name": "MuSR Team Allocation (50)",
+      "status": "success",
+      "n_target": 50,
+      "n_scored": 50,
+      "score_pct": 84.0,
+      "stderr_pct": 5.24,
+      "wall_clock_s": 9779.0,
+      "agg_completion_tps": 7.9,
+      "prompt_tokens": 37369,
+      "completion_tokens": 77160,
+      "reasoning_tokens": 65709,
+      "avg_completion_tokens": 1543.2,
+      "total_tokens": 114529,
+      "dsml_leaks": 0,
+      "empty_replies": 0,
+      "truncations": 0,
+      "token_limit_kills": 0,
+      "sample_errors": 0,
+      "metrics": {
+        "accuracy": 84.0,
+        "choice.accuracy": 84.0,
+        "stderr": 5.24,
+        "choice.stderr": 5.24
+      }
+    }
+  ],
+  "truncation_forensics": {
+    "humaneval_rush": {
+      "non_truncated_n": 164,
+      "non_truncated_correct": 162,
+      "non_truncated_pct": 98.78,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "apps_competition": {
+      "non_truncated_n": 30,
+      "non_truncated_correct": 22,
+      "non_truncated_pct": 73.33,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "aime2025": {
+      "non_truncated_n": 30,
+      "non_truncated_correct": 30,
+      "non_truncated_pct": 100.0,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "aime2026": {
+      "non_truncated_n": 30,
+      "non_truncated_correct": 29,
+      "non_truncated_pct": 96.67,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "gpqa_diamond": {
+      "non_truncated_n": 198,
+      "non_truncated_correct": 180,
+      "non_truncated_pct": 90.91,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "mmlu_pro": {
+      "non_truncated_n": 200,
+      "non_truncated_correct": 182,
+      "non_truncated_pct": 91.0,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "bfcl_v3": {
+      "non_truncated_n": 256,
+      "non_truncated_correct": 204,
+      "non_truncated_pct": 79.69,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "ifeval": {
+      "non_truncated_n": 200,
+      "non_truncated_correct": 194,
+      "non_truncated_pct": 97.0,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "bbeh_extra_hard": {
+      "non_truncated_n": 230,
+      "non_truncated_correct": 191,
+      "non_truncated_pct": 83.04,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "livebench": {
+      "non_truncated_n": 150,
+      "non_truncated_correct": 133,
+      "non_truncated_pct": 88.67,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "musr_murder_mysteries": {
+      "non_truncated_n": 50,
+      "non_truncated_correct": 38,
+      "non_truncated_pct": 76.0,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "musr_object_placements": {
+      "non_truncated_n": 50,
+      "non_truncated_correct": 31,
+      "non_truncated_pct": 62.0,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    },
+    "musr_team_allocation": {
+      "non_truncated_n": 50,
+      "non_truncated_correct": 42,
+      "non_truncated_pct": 84.0,
+      "truncated_n": 0,
+      "truncated_correct": 0,
+      "server_truncations": 0,
+      "aborted_or_unknown_stops": 0,
+      "harness_token_limit_kills": 0
+    }
+  },
+  "notes": ""
+}
