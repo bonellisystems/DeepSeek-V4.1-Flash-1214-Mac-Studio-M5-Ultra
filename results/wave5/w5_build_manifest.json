@@ -48,5 +48,44 @@
     "PREFIX_CACHE_MEM=24GB, PREFIX_CACHE_ENTRIES=64, ENGRAM_LRU_MB=49152, tunable ENGRAM_KVC_MB=8192 (8175 MB)",
     "PF_IDX_PRUNE=0 default (faster 128K + lower VRAM vs PRUNE=1)",
     "Opt-in INT8 NAX suite (PF_W4A8_GATE_UP_ONLY, PF_IDX_I8, FLASH_I8) added & kept default OFF after 13-arm KLD sweep failed <=0.0041"
-  ]
+  ],
+  "wave5_1_stability_hotfix": {
+    "timestamp": "2026-12-24T08:22:40-06:00",
+    "mlx_serve_commit": "de5c50df5692deec149ba6138a407e1415d9da27",
+    "mlx_serve_commit_short": "de5c50d",
+    "communityserve_plugins_commit": "2838d4fb3744f2a5a29573993567b436a5742f17",
+    "communityserve_plugins_commit_short": "2838d4f",
+    "mlx_serve_sha256": "18220ecc5331f9857b6d6ab6e129ed2a0ab4c522b720d58b999690005b128fab",
+    "nvfp4_ds41_sha256": "9b85154864d7b290d4889717b276f3856aeaabc0e76a35763e561a9c793d0d81",
+    "patches": [
+      "patches/mlx-serve-wave5.patch",
+      "patches/communityserve-nvfp4-ds41-wave5.patch"
+    ],
+    "updated_defaults": {
+      "PREFIX_CACHE_MEM": "24GB",
+      "NVFP4_DS41_ENGRAM_HOLD_LAYERS": 1,
+      "NVFP4_DS41_ENGRAM_LRU_MB": 24576,
+      "NVFP4_DS41_ENGRAM_KVC_MB": 4096
+    },
+    "fixes": [
+      "Release owns_decode_state plugin slots immediately at finish instead of retaining in Bound.seqs (eliminates ~1.43 GB/turn temp>0 multi-turn wired GPU State leak)",
+      "Hold ENGRAM_HOLD_LAYERS tables in clean read-only file-backed shared mmap (Table.holdFileMapped) instead of dirty MAP_ANONYMOUS + pread",
+      "Lower default ENGRAM_LRU_MB (49152 -> 24576) and ENGRAM_KVC_MB (8192 -> 4096) to leave comfortable OS + clean file-cache headroom"
+    ],
+    "verification_receipt": "results/wave5/w5_multiturn_leak_fix_verify.json",
+    "verification_summary": {
+      "turns": 10,
+      "temperature": 1.0,
+      "top_p": 1.0,
+      "zero_per_turn_live_kv_leak": true,
+      "turn1_to_turn10_idle_live_kv_delta_bytes": 0,
+      "idle_shell_slot_warmup_bytes": 12347392,
+      "prefix_cache_hits_delta": 9,
+      "max_vm_file_backed_gib": 102.02,
+      "max_vm_anonymous_gib": 2.9,
+      "max_vm_compressor_gib": 0.16,
+      "swap_delta_mb": 0.0,
+      "avg_decode_tps": 77.95
+    }
+  }
 }

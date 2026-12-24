@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Wave 5 Track B Launch Script (100% unmodified stock DeepSeek-V4.1-Flash-1214 weights)
-# Wave 5-B.2 defaults (verified local; no push):
-#   - drainNvmeSpill graceful SIGTERM fix (0 MlxError hits on clean exit)
-#   - --prefix-cache-mem 24GB --prefix-cache-entries 64 + ENGRAM_LRU_MB=49152 + ENGRAM_KVC_MB=8192
+# Wave 5.1 defaults (stability + memory-headroom fix):
+#   - drainNvmeSpill graceful SIGTERM fix + immediate owns_decode_state slot release (0 B idle live_kv_bytes)
+#   - clean read-only file-backed L1 Engram mmap (101.4 GB; 0 dirty anonymous pages / 0 swap)
+#   - --prefix-cache-mem 24GB --prefix-cache-entries 64 + ENGRAM_LRU_MB=24576 + ENGRAM_KVC_MB=4096
 #   - max_batched_rows=256 restored; BATCH_MOE_SMALLM / BATCH_DSPARK_B4 / BATCH_MARKOV default OFF
 #   - PF_IDX_PRUNE=0 (faster 128K + lower VRAM than PRUNE=1)
 #   - All lossy prefill INT8 NAX levers default OFF (13-arm KLD sweep failed <=0.0041)
@@ -23,8 +24,8 @@ mkdir -p "$NVME_CACHE_DIR"
 
 export NVFP4_DS41_ENGRAM_RESIDENT="${NVFP4_DS41_ENGRAM_RESIDENT:-0}"
 export NVFP4_DS41_ENGRAM_HOLD_LAYERS="${NVFP4_DS41_ENGRAM_HOLD_LAYERS:-1}"
-export NVFP4_DS41_ENGRAM_LRU_MB="${NVFP4_DS41_ENGRAM_LRU_MB:-49152}"
-export NVFP4_DS41_ENGRAM_KVC_MB="${NVFP4_DS41_ENGRAM_KVC_MB:-8192}"
+export NVFP4_DS41_ENGRAM_LRU_MB="${NVFP4_DS41_ENGRAM_LRU_MB:-24576}"
+export NVFP4_DS41_ENGRAM_KVC_MB="${NVFP4_DS41_ENGRAM_KVC_MB:-4096}"
 
 export NVFP4_DS41_PRECISION="${NVFP4_DS41_PRECISION:-lossless}"
 export NVFP4_DS41_HEAD8="${NVFP4_DS41_HEAD8:-1}"

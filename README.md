@@ -4,7 +4,7 @@
 
 ## Canonical Benchmark Table (Thinking OFF & Effort `low`)
 
-> **Checkpoint Provenance vs. Runtime Compute Precision (Wave 5 · Commit `638b6d9` — Local Release Pending Push Approval):**
+> **Checkpoint Provenance vs. Runtime Compute Precision (Wave 5 · Commit `638b6d9` · Wave 5.1 Stability Hotfix):**
 > - **Weights on Disk:** Official `deepseek-ai/DeepSeek-V4.1-Flash-1214` unmodified stock checkpoint (`hyperion--DeepSeek-V4.1-Flash-1214-lossless`: `0` fine-tuning, `0` abliteration; MXFP4 routed & 3-layer DSpark MTP experts, MXFP8 trunk/attention, untouched `188.83 GiB` FP8 NVMe-streamed Engram, stock `1214` Vision).
 > - **Active Runtime Flags (Wave 5 Primary Speed Mode):** `PREFIX_CACHE_MEM=24GB`, `PREFIX_CACHE_ENTRIES=64`, `ENGRAM_HOLD_LAYERS=1` (`101.4 GB` L1 held in unwired host RAM), `ENGRAM_LRU_MB=49152` (L14 48 GiB S3-FIFO LRU), `ENGRAM_KVC_MB=8192` (`8,175 MB` Engram KVC over unwired L1), `HEAD8=1` + `HEAD8_RESCORE=1`, `CED_MIN_SKIP=4096` + `CED_PYRAMID=1`, `PF_IDX_PRUNE=0` *(changed from W4 `1` → faster `128K`/`1M` & lower VRAM)*, `LONG_TOPK=1024`, `PF_IDX_TOPK_SCHED="512,512,1536,1536,1536,1536,1024,1024"`, `DECODE_CB_OPS=0`, `BATCHED_ROUTER_TILED=0`, `DRAFT_ENGRAM_PREFETCH=0`, `BATCH_MOE_SMALLM=0`, `BATCH_DSPARK_B4=0`, `BATCH_MARKOV=0`, `PF_INT8=0`, `PF_W4A8_MOE=0`, `PF_W4A8_GATE_UP_ONLY=0`, `PF_IDX_I8=0`, `FLASH_I8=0`, `PF_ROUTER_BF16=0`, `NVFP4_DS41_DRAFT_ALPHA=0.7`, `MLX_SERVE_DRAFT_ALPHA=1.0`, `MLX_SERVE_SAMPLED_ADAPTIVE_DRAFT=0`, `PRECOMPILED_GRAPH=all`, `VISION_RESIDENT=1`, `MLX_SERVE_NVME_CACHE_COMPRESS=1`, `MLX_SERVE_HW_JPEG_DECODE=1`, `--no-pld`, `ulimit -n 16384`.
 > - **Engine Binaries:** `ddalcu/mlx-serve` (`aae21a1`, `ReleaseFast`, `sha256 745d766582b634ef71ad539e335467377fffa98283f18af850f6e42c0c83070a`, adds `drainNvmeSpill()` graceful `SIGTERM` exit fix) + `nvfp4_ds41` (`6fd0ddb`, `ReleaseFast`, `sha256 fe4b270928683d3daf4ae6ae9e2aadcb2db5ed4493ef8404b7e0edb5680f9820`, restores `max_batched_rows=256`, tunable `ENGRAM_KVC_MB=8192`).
@@ -118,6 +118,14 @@
 ulimit -n 16384
 ./scripts/launch_dsv41_wave5_b.sh
 ```
+
+### Wave 5.1 Multi-Turn Stability & Clean File-Backed Engram Hotfix
+
+- **`mlx-serve` (`de5c50d`, `ReleaseFast`):** `sha256 18220ecc5331f9857b6d6ab6e129ed2a0ab4c522b720d58b999690005b128fab` — releases `owns_decode_state` slots immediately at finish instead of retaining them in `Bound.seqs` (eliminates the `~1.43 GB/turn` wired GPU `State` leak on multi-turn `temp > 0` sessions).
+- **`nvfp4_ds41.dylib` (`2838d4f`, `ReleaseFast`):** `sha256 9b85154864d7b290d4889717b276f3856aeaabc0e76a35763e561a9c793d0d81` — holds `ENGRAM_HOLD_LAYERS=1` (`101.4 GB` L1) in clean read-only file-backed shared `mmap` (`Table.holdFileMapped`) instead of dirty `MAP_ANONYMOUS` + `pread`, preventing VM-compressor / `low-swap` Jetsam kills under pressure.
+- **Updated launch defaults (`scripts/launch_dsv41_wave5_b.sh`):** `PREFIX_CACHE_MEM=24GB`, `ENGRAM_LRU_MB=24576`, `ENGRAM_KVC_MB=4096`.
+- **Reproducible patches:** [`patches/mlx-serve-wave5.patch`](patches/mlx-serve-wave5.patch) and [`patches/communityserve-nvfp4-ds41-wave5.patch`](patches/communityserve-nvfp4-ds41-wave5.patch).
+- **Live verification ([`results/wave5/w5_multiturn_leak_fix_verify.json`](results/wave5/w5_multiturn_leak_fix_verify.json)):** 10-turn growing `temp=1.0, top_p=1.0` tool-enabled session (`10,028 → 12,225` tok, `9/9` prefix-cache hits) held **`+0 B` per-turn `live_kv_bytes` growth** (`12,347,392 B` fixed one-time `shell_slot` warmup state), **`102.02 GiB` clean file-backed `mmap`**, **`2.56–2.90 GiB` anonymous RAM**, **`0.16 GiB` compressor**, and **`0.00 MB` swap delta** (`89.0–95.0 t/s` turns 1–2, `77.95 t/s` avg). *(Wave 5 benchmark rows above remain anchored to their original verified Wave 5 SHAs `aae21a1` / `6fd0ddb`; full Wave 5.1 provenance is recorded in `results/wave5/w5_build_manifest.json`.)*
 
 To run the **Same-Commit Pure-Precision Exact-Routing Gold** baseline:
 ```bash
